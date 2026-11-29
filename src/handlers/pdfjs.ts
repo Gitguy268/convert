@@ -39,9 +39,10 @@ class pdfjsHandler implements FormatHandler {
   public supportedFormats = [
     Formats.PDF.builder("pdf").from(),
     Formats.PNG.builder("png").options({ width: true, height: true }).to(),
-    Formats.JPEG.builder("jpeg").options({ width: true, height: true, quality: true }).to(),
+    Formats.JPEG.builder("jpeg").options({ width: true, height: true }).to(),
   ];
   public ready = false;
+  public abortable = true;
 
   async init() {
     GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
@@ -55,7 +56,6 @@ class pdfjsHandler implements FormatHandler {
     ctx?: ConvertContext,
   ): Promise<FileData[]> {
     const outputFiles: FileData[] = [];
-    const quality = ctx?.options.quality;
 
     for (const inputFile of inputFiles) {
       const loadingTask = getDocument({
@@ -74,6 +74,7 @@ class pdfjsHandler implements FormatHandler {
         const factory = new WorkerCanvasFactory();
 
         for (let pageNumber = 1; pageNumber <= pdf.numPages; pageNumber++) {
+          await ctx?.checkpoint();
           const page = await pdf.getPage(pageNumber);
           const viewport = page.getViewport({ scale: 1 });
           const { width, height } = resolveSize(viewport.width, viewport.height, ctx?.options);
@@ -82,15 +83,13 @@ class pdfjsHandler implements FormatHandler {
             await page.render({
               canvas: null,
               // PDF.js accepts an OffscreenCanvas context, but its types only list DOM contexts.
+              // oxlint-disable-next-line typescript/no-unsafe-type-assertion
               canvasContext: target.context as unknown as CanvasRenderingContext2D,
               viewport,
               transform: [width / viewport.width, 0, 0, height / viewport.height, 0, 0],
               background: "rgb(255,255,255)",
             }).promise;
-            const blob = await target.canvas.convertToBlob({
-              type: outputFormat.mime,
-              quality: quality === undefined ? undefined : quality / 100,
-            });
+            const blob = await target.canvas.convertToBlob({ type: outputFormat.mime });
             outputFiles.push({
               bytes: await blob.bytes(),
               name: changeExt(inputFile.name, outputFormat.extension, `_${pageNumber - 1}`),

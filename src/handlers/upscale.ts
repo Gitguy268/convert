@@ -41,6 +41,7 @@ async function createUpscaler(weights: string) {
     network_name: weights.endsWith("large") ? "anime4k/cnn-2x-l" : "anime4k/cnn-2x-m",
     weights: await (await fetch(WEIGHTS[weights])).json(),
     gpu,
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- WebSR takes an OffscreenCanvas
     canvas: canvas as unknown as HTMLCanvasElement,
   });
 
@@ -82,10 +83,10 @@ class upscaleHandler implements FormatHandler {
     const outputFiles: FileData[] = [];
 
     for (const [i, file] of inputFiles.entries()) {
-      ctx?.throwIfAborted();
+      await ctx?.checkpoint();
       ctx?.progress(`Upscaling ${file.name}...`, i / inputFiles.length);
 
-      const source = await createImageBitmap(new Blob([file.bytes as BlobPart]));
+      const source = await createImageBitmap(new Blob([file.bytes]));
       check(source.width, source.height);
       await upscaler.render(source);
 
@@ -134,7 +135,7 @@ export class upscaleVideoHandler implements FormatHandler {
     const outputFiles: FileData[] = [];
 
     for (const [i, file] of inputFiles.entries()) {
-      ctx?.throwIfAborted();
+      await ctx?.checkpoint();
       const input = new mb.Input({
         formats: mb.ALL_FORMATS,
         source: new mb.BufferSource(file.bytes),
@@ -172,7 +173,7 @@ export class upscaleVideoHandler implements FormatHandler {
         );
       };
       await conversion.execute({ pauseSignal: ctx?.signal });
-      ctx?.throwIfAborted();
+      await ctx?.checkpoint();
       if (!output.target.buffer) throw new Error(`${file.name} could not be upscaled.`);
 
       outputFiles.push({

@@ -30,11 +30,11 @@ export async function canvasToBlob(
 /** @param maxSize Longest side in pixels. Larger images are scaled down to it. */
 export async function blobToCanvas(
   bundle: CanvasBundle,
-  bytes: Uint8Array,
+  bytes: Uint8Array<ArrayBuffer>,
   mime: string,
   maxSize?: number,
 ) {
-  const blob = new Blob([bytes as BlobPart], { type: mime });
+  const blob = new Blob([bytes], { type: mime });
 
   const image = await createImageBitmap(blob);
 
@@ -83,4 +83,19 @@ export function resolveSize(width: number, height: number, options: ConvertOptio
     width: options.width ?? (options.height ? scaled(width, height, options.height) : width),
     height: options.height ?? (options.width ? scaled(height, width, options.width) : height),
   };
+}
+
+export function resizeCanvas(
+  bundle: CanvasBundle,
+  { width, height }: { width: number; height: number },
+  smooth = true,
+) {
+  const { canvas, ctx } = bundle;
+  if (width === canvas.width && height === canvas.height) return;
+  const copy = new OffscreenCanvas(canvas.width, canvas.height);
+  copy.getContext("2d")!.drawImage(canvas, 0, 0);
+  canvas.width = width;
+  canvas.height = height;
+  ctx.imageSmoothingEnabled = smooth;
+  ctx.drawImage(copy, 0, 0, width, height);
 }

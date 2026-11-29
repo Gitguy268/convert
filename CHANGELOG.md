@@ -5,6 +5,14 @@ All notable changes to this project are recorded here. The format follows
 
 ## [Unreleased]
 
+### Synced with upstream (2026-11-29)
+
+Merged p2r3/convert up to `cf5ba98` (19 upstream commits): a result window that stays open with pause, discard and save, abortable long-running handlers, type-aware lints, handler options keyed by handler, and a sweep of handler fixes.
+
+- Nothing downloads by itself any more. Results are saved from the window; several of them as one zip, encrypted if a zip password is set (`src/ui/scripts/download.ts`).
+- The fork's batch summary, audio report and editor buttons moved from the result dialog into that window (`src/ui/pages/Conversion/index.tsx`, `src/ui/components/LoadingScreen/`).
+- The fork's handlers use upstream's `ctx.checkpoint()` and pass the new lint rules.
+
 ### Browser-local tools (2026-11-18)
 
 Fourteen tools that work on the file in the browser, from section C of the project ideas:

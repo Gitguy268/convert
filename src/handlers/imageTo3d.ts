@@ -3,7 +3,7 @@ import { FormatDefinition } from "../FormatHandler.ts";
 import Formats, { Category } from "src/Formats.ts";
 import type { ConvertContext } from "src/ui/ProgressStore.ts";
 import { createCanvas } from "src/common/canvas.ts";
-import { changeExt } from "src/common/index.ts";
+import { changeExt, ownedBytes } from "src/common/index.ts";
 import { edgeTable, triTable } from "three/addons/objects/MarchingCubes.js";
 
 const model = (name: string, format: string, extension: string, mime: string) =>
@@ -52,6 +52,7 @@ export interface Splat {
  * square, as planar RGB from 0 to 1 (forma3d-tiny's `image_tensor`).
  */
 export async function preprocess(bytes: Uint8Array): Promise<Float32Array> {
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the library's types are looser than what it gives
   const image = await createImageBitmap(new Blob([bytes as BlobPart]));
   const { ctx } = createCanvas(INPUT_SIZE, INPUT_SIZE);
   ctx.fillStyle = "#000";
@@ -326,6 +327,7 @@ async function exportMesh(splats: Splat[], format: string): Promise<Uint8Array> 
   }
   const { GLTFExporter } = await import("three/addons/exporters/GLTFExporter.js");
   return new Uint8Array(
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the library's types are looser than what it gives
     (await new GLTFExporter().parseAsync(mesh, { binary: true })) as ArrayBuffer,
   );
 }
@@ -373,7 +375,7 @@ class imageTo3dHandler implements FormatHandler {
     const session = await this.#session;
     const outputs: FileData[] = [];
     for (const [i, file] of inputFiles.entries()) {
-      ctx?.throwIfAborted();
+      await ctx?.checkpoint();
       ctx?.progress(`Guessing the shape in ${file.name}...`, i / inputFiles.length);
       const input = new ort.Tensor("float32", await preprocess(file.bytes), [
         1,
@@ -382,6 +384,7 @@ class imageTo3dHandler implements FormatHandler {
         INPUT_SIZE,
       ]);
       const result = await session.run({ image: input });
+      // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the library's types are looser than what it gives
       const splats = selectSplats(result.gaussians.data as Float32Array);
       if (!splats.length) {
         throw new Error(
@@ -390,12 +393,15 @@ class imageTo3dHandler implements FormatHandler {
       }
       ctx?.log(`${file.name}: ${splats.length} Gaussians.`);
       if (outputFormat.format === "splats-3d") {
-        outputs.push({ name: changeExt(file.name, "ply", "-3d"), bytes: splatPly(splats) });
+        outputs.push({
+          name: changeExt(file.name, "ply", "-3d"),
+          bytes: ownedBytes(splatPly(splats)),
+        });
       } else {
         ctx?.progress(`Building a surface for ${file.name}...`, (i + 0.5) / inputFiles.length);
         outputs.push({
           name: changeExt(file.name, outputFormat.extension, "-3d"),
-          bytes: await exportMesh(splats, outputFormat.format),
+          bytes: ownedBytes(await exportMesh(splats, outputFormat.format)),
         });
       }
     }

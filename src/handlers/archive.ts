@@ -207,6 +207,7 @@ export function inlinePage(
   resources: Resources,
 ): { html: string; missing: number } {
   // linkedom's own types are looser than the DOM it implements
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- linkedom's document is the DOM one as far as we use it
   const document = new DOMParser().parseFromString(html, "text/html") as unknown as Document;
   let missing = 0;
   const inlineAttr = (el: Element, attr: string) => {

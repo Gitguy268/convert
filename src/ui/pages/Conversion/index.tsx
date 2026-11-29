@@ -19,7 +19,6 @@ import {
   resolveTargets,
   siblingKeys,
   toolsFor,
-  uniqueNames,
   type Target,
   type TargetGroup,
 } from "src/batch";
@@ -29,11 +28,10 @@ import { MODEL_FOR_FORMAT, parseCues } from "src/handlers/modelTools";
 import { Studio, type StudioState } from "src/ui/components/Studio";
 import { decode } from "src/common";
 import { ensureModel } from "src/ui/components/ModelDialog";
-import { filePath } from "src/common/path.ts";
 
 import ConversionHeader from "src/ui/components/Conversion/ConversionHeader";
 import FormatExplorer from "src/ui/components/Conversion/FormatExplorer";
-import LoadingScreen from "src/ui/components/LoadingScreen";
+import LoadingScreen, { type ConversionRunState } from "src/ui/components/LoadingScreen";
 import Footer from "src/ui/components/Footer";
 import {
   AppWindow,
@@ -74,10 +72,10 @@ import {
   Scissors,
 } from "lucide-preact";
 import Chip from "src/ui/components/Chip";
-import { PopupData } from "src/ui";
-import { closePopup, openPopup, popupOpen } from "src/ui/PopupStore";
+import { popupOpen } from "src/ui/PopupStore";
 import FileInfoBadge, { formatFileSize } from "src/ui/components/FileInfo";
 import AudioReport, { readSummaries } from "src/ui/components/AudioReport";
+import type { AudioSummary } from "src/handlers/audioCheck";
 import { ConversionInProgress, CurrentPage, Pages } from "src/ui/AppState";
 import { ProgressStore, ROUTE_FAILED } from "src/ui/ProgressStore";
 import StyledButton, { ButtonVariant } from "src/ui/components/StyledButton";
@@ -92,6 +90,39 @@ import {
 } from "src/ui/ConversionSettingsStore";
 
 type ConversionStep = "select-from" | "select-to" | "converting";
+
+/** What a run ended with, shown in the result window until it is discarded. */
+interface RunResult {
+  title?: string;
+  outputs: FileData[];
+  mime: string;
+  archiveName: string;
+  password: string;
+  summary: string[];
+  reports: AudioSummary[];
+  /** Results the editors can open. */
+  editable: StudioState[];
+}
+
+const NO_RESULT: RunResult = {
+  outputs: [],
+  mime: "",
+  archiveName: "converted",
+  password: "",
+  summary: [],
+  reports: [],
+  editable: [],
+};
+
+async function readBytes(file: File) {
+  try {
+    return new Uint8Array(await file.arrayBuffer());
+  } catch (e) {
+    // a browser can't hold that much in one buffer, and says so only vaguely
+    if (file.size >= 2 ** 31) throw new Error(`${file.name} is too large.`, { cause: e });
+    throw e;
+  }
+}
 
 const NO_TARGET: Target = { from: null, to: null };
 
@@ -188,37 +219,12 @@ function getConversionOptions(): ConversionOptionsMap {
   throw new Error("Can't build format list!", { cause: "UI got empty global format list" });
 }
 
-function downloadFile(data: Uint8Array | Blob, name: string, type: string) {
-  const blob = new Blob([data as BlobPart], { type: type });
-  const link = document.createElement("a");
-  link.href = URL.createObjectURL(blob);
-  link.download = name;
-  link.click();
-  // the download needs a moment to start before the URL can be freed
-  setTimeout(() => URL.revokeObjectURL(link.href), 60_000);
-}
-
-// browsers block all but the first of several automatic downloads, so bundle them
-async function downloadAsZip(files: FileData[], name: string, password: string) {
-  const { ZipWriter, BlobWriter, Uint8ArrayReader } = await import("@zip.js/zip.js");
-  const writer = new ZipWriter(
-    new BlobWriter("application/zip"),
-    password ? { password, encryptionStrength: 3 } : {},
-  );
-  // zip.js refuses a second entry with the same name; folders of an extracted archive stay
-  const names = uniqueNames(files.map((file) => filePath(file)));
-  for (const [i, file] of files.entries()) {
-    await writer.add(names[i], new Uint8ArrayReader(file.bytes));
-  }
-  downloadFile(await writer.close(), name, "application/zip");
-}
-
 function totalSize(files: FileData[]) {
   return files.reduce((sum, file) => sum + file.bytes.length, 0);
 }
 
 function removeFile(key: string) {
-  const { [key as keyof typeof SelectedFiles.value]: _, ...rest } = SelectedFiles.value;
+  const rest = Object.fromEntries(Object.entries(SelectedFiles.value).filter(([k]) => k !== key));
   SelectedFiles.value = rest;
   if (Object.keys(rest).length === 0) CurrentPage.value = Pages.Upload;
 }
@@ -228,10 +234,17 @@ function removeFile(key: string) {
  * version of it, so only the settings they share by name are offered (as upstream does).
  */
 function specsFor(options: ConversionOptionsMap, formats: FileFormat[], advanced: boolean) {
-  if (advanced) return availableSettings(formats);
+  if (advanced) {
+    return availableSettings(
+      formats.flatMap((format) => {
+        const handler = options.get(format);
+        return handler ? [[format, handler] as ConversionOption] : [];
+      }),
+    );
+  }
   const ids = new Set(formats.map(formatIdentifier));
   return availableSettings(
-    [...options.keys()].filter((f) => f.to && ids.has(formatIdentifier(f))),
+    [...options].filter(([f]) => f.to && ids.has(formatIdentifier(f))),
     true,
   );
 }
@@ -244,6 +257,7 @@ export default function Conversion() {
   const previousStep = useRef<ConversionStep | null>(null);
   const allOptions = getConversionOptions();
   const entries = useMemo(
+    // oxlint-disable-next-line typescript/no-unnecessary-type-assertion -- SelectedFiles holds files
     () => Object.entries(SelectedFiles.value) as [string, File][],
     [SelectedFiles.value],
   );
@@ -274,6 +288,9 @@ export default function Conversion() {
   const [applyToAll, setApplyToAll] = useState(true);
   const [isConverting, setIsConverting] = useState(false);
   const [converting, setConverting] = useState<TargetGroup<{ file: File }> | null>(null);
+  const [runState, setRunState] = useState<ConversionRunState>("running");
+  const [run, setRun] = useState<RunResult>(NO_RESULT);
+  const runId = useRef(0);
 
   useEffect(() => {
     if (!activeFile || isConverting) return;
@@ -342,9 +359,13 @@ export default function Conversion() {
   const handleConvert = async () => {
     if (!allReady) return;
 
+    const id = ++runId.current;
+    const isCurrent = () => runId.current === id;
     setIsConverting(true);
     ConversionInProgress.value = true;
     setStep("converting");
+    setRunState("running");
+    setRun(NO_RESULT);
     ProgressStore.reset();
     const abortController = ProgressStore.controller;
 
@@ -352,9 +373,14 @@ export default function Conversion() {
       const groups = groupByTarget(
         entries.map(([key, file]) => ({ file, from: targets[key].from!, to: targets[key].to! })),
       );
+      setConverting(groups[0]);
       // the model tools ask for their model first, once (src/ui/components/ModelDialog)
-      for (const id of new Set(groups.flatMap((g) => MODEL_FOR_FORMAT[g.to[0].format] ?? []))) {
-        if (!(await ensureModel(id))) throw new DOMException("No model", "AbortError");
+      for (const model of new Set(groups.flatMap((g) => MODEL_FOR_FORMAT[g.to[0].format] ?? []))) {
+        if (!(await ensureModel(model))) {
+          // declined: back to the choice of formats, there is nothing to resume
+          handleDiscard();
+          return;
+        }
       }
 
       const outputs: FileData[] = [];
@@ -373,7 +399,7 @@ export default function Conversion() {
         const label = `${fromFormat.format.toUpperCase()} → ${toFormat.format.toUpperCase()}`;
         const inputs: FileData[] = [];
         for (const { file } of group.items) {
-          inputs.push({ name: file.name, bytes: new Uint8Array(await file.arrayBuffer()) });
+          inputs.push({ name: file.name, bytes: await readBytes(file) });
         }
         const inputSize = totalSize(inputs);
 
@@ -397,6 +423,7 @@ export default function Conversion() {
           { handler: toHandler, format: toFormat },
           { abort: abortController.signal, settings: groupSettings },
         );
+        abortController.signal.throwIfAborted();
 
         if (!output) {
           failed++;
@@ -455,72 +482,54 @@ export default function Conversion() {
         summary.push(line);
       }
 
-      const password = ZipPassword.value;
-      const save = async () => {
-        if (outputs.length > 1 || (outputs.length === 1 && password)) {
-          const zipName = `${stripExt(entries[0][1].name)}-converted.zip`;
-          await downloadAsZip(outputs, zipName, password);
-        } else if (outputs.length === 1) {
-          downloadFile(outputs[0].bytes, filePath(outputs[0]).replaceAll("/", "_"), outputMime);
-        }
-      };
-      // a report is read here first, and saved only when asked for
+      if (!isCurrent()) return;
+      // a report is read here, and saved only when asked for
       const reports = groups.every((group) => group.to[0].format === "audio-check")
         ? readSummaries(outputs)
         : [];
-      if (!reports.length) await save();
-
-      let title = "Conversion complete!";
-      if (failed === groups.length) title = "Conversion failed";
-      else if (failed) title = "Converted, with failures";
-      PopupData.value = {
-        dismissible: true,
-        buttonText: "OK",
-        contents: (
-          <>
-            <h1>{title}</h1>
-            {reports.length > 0 && <AudioReport summaries={reports} onSave={save} />}
-            {(!reports.length || failed > 0) && summary.map((line) => <p key={line}>{line}</p>)}
-            {editable.length > 0 && (
-              <div className="conversion-editors">
-                {editable.map((state) => (
-                  <button
-                    key={state.name}
-                    type="button"
-                    onClick={() => {
-                      closePopup();
-                      Studio.value = state;
-                    }}
-                  >
-                    Open {state.name} in the editor
-                  </button>
-                ))}
-              </div>
-            )}
-          </>
-        ),
-      };
-      openPopup(() => actionRef.current);
+      setRun({
+        title: failed && failed < groups.length ? "Converted, with failures" : undefined,
+        outputs,
+        mime: outputMime,
+        archiveName: `${stripExt(entries[0][1].name) || "files"}-converted`,
+        password: ZipPassword.value,
+        summary,
+        reports,
+        editable,
+      });
+      setRunState(failed === groups.length ? "error" : "done");
     } catch (e) {
       console.error(e);
+      if (!isCurrent()) return;
       if (e instanceof Error && e.name === "AbortError") {
-        // Don't show an error popup for manual cancellation
+        setRunState("paused");
       } else {
-        PopupData.value = {
-          title: "Conversion error",
-          text: `An unexpected error occurred: ${e}`,
-          dismissible: true,
-          buttonText: "OK",
-        };
-        openPopup(() => actionRef.current);
+        setRunState("error");
+        const reason = e instanceof Error ? e.message : String(e);
+        setRun({ ...NO_RESULT, summary: [`An unexpected error occurred: ${reason}`] });
       }
     } finally {
-      setIsConverting(false);
-      setConverting(null);
-      ConversionInProgress.value = false;
-      setStep("select-to");
+      if (isCurrent()) {
+        setIsConverting(false);
+        ConversionInProgress.value = false;
+      }
     }
   };
+
+  const handleDiscard = () => {
+    runId.current++;
+    ProgressStore.abort();
+    setIsConverting(false);
+    ConversionInProgress.value = false;
+    setRun(NO_RESULT);
+    setConverting(null);
+    setStep("select-to");
+  };
+
+  // files added or dropped while a result is on screen go back to the choice of formats
+  useEffect(() => {
+    if (step === "converting" && !isConverting) handleDiscard();
+  }, [entries]);
 
   const addFileRef = useRef<HTMLInputElement>(null);
 
@@ -577,7 +586,7 @@ export default function Conversion() {
   return (
     <div className="conversion-body">
       <ConversionHeader
-        logoDisabled={step === "converting"}
+        logoDisabled={isConverting}
         settingsCount={Object.keys(settings).length}
         settingsDisabled={step === "converting"}
       />
@@ -589,7 +598,36 @@ export default function Conversion() {
             fileSize={converting?.items[0].file.size}
             from={converting?.from[0]}
             to={converting?.to[0]}
-          />
+            state={runState}
+            title={runState === "done" ? run.title : undefined}
+            outputFiles={run.outputs}
+            outputMime={run.mime}
+            archiveName={run.archiveName}
+            password={run.password}
+            onPause={() => ProgressStore.abort()}
+            onResume={handleConvert}
+            onDiscard={handleDiscard}
+          >
+            {run.reports.length > 0 && <AudioReport summaries={run.reports} />}
+            {/* a report says it all, unless something failed beside it */}
+            {(!run.reports.length || run.title || runState === "error") &&
+              run.summary.map((line) => <p key={line}>{line}</p>)}
+            {run.editable.length > 0 && (
+              <div className="conversion-editors">
+                {run.editable.map((state) => (
+                  <button
+                    key={state.name}
+                    type="button"
+                    onClick={() => {
+                      Studio.value = state;
+                    }}
+                  >
+                    Open {state.name} in the editor
+                  </button>
+                ))}
+              </div>
+            )}
+          </LoadingScreen>
         ) : (
           <FormatExplorer
             searchScopeRef={actionBarRef}

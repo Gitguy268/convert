@@ -94,7 +94,7 @@ async function measureLoudness(audio: AudioBuffer): Promise<Loudness | null> {
   let last: LoudnessSnapshot | undefined;
   const end = new Promise<void>((resolve) => {
     meter.port.addEventListener("message", (event: MessageEvent<Float32Array[]>) => {
-      last = LoudnessNode.from(event.data[0]!);
+      last = LoudnessNode.from(event.data[0]);
       // Loudness is read before the added silence, which would pull it down; peaks after it.
       if (last.currentTime <= audio.duration) body = last;
       if (last.currentTime >= audio.duration + 0.1) resolve();
@@ -139,7 +139,7 @@ async function flacStreamInfo(file: Blob): Promise<{ frames: number; md5: Uint8A
   const head = new Uint8Array(await file.slice(0, 42).arrayBuffer());
   if (head.length < 42 || String.fromCharCode(...head.subarray(0, 4)) !== "fLaC") return null;
   // The sample count is 36 bits: the low 4 bits of byte 21, then bytes 22 to 25.
-  const frames = (head[21]! & 0x0f) * 2 ** 32 + new DataView(head.buffer).getUint32(22);
+  const frames = (head[21] & 0x0f) * 2 ** 32 + new DataView(head.buffer).getUint32(22);
   return { frames, md5: head.slice(26, 42) };
 }
 

@@ -23,7 +23,6 @@ import {
   type TargetGroup,
 } from "src/batch";
 import { stripExt } from "src/common";
-import { downloadOutputs } from "src/ui/scripts/download";
 import { describeFound, findMetadata } from "src/handlers/stripMetadata";
 import { MODEL_FOR_FORMAT, parseCues } from "src/handlers/modelTools";
 import { Studio, type StudioState } from "src/ui/components/Studio";
@@ -610,12 +609,7 @@ export default function Conversion() {
             onDiscard={handleDiscard}
           >
             {run.reports.length > 0 && (
-              <AudioReport
-                summaries={run.reports}
-                onSave={() =>
-                  void downloadOutputs(run.outputs, run.archiveName, run.password, run.mime)
-                }
-              />
+              <AudioReport summaries={run.reports} />
             )}
             {/* a report says it all, unless something failed beside it */}
             {(!run.reports.length || run.title || runState === "error") &&

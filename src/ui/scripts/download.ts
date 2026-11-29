@@ -58,10 +58,3 @@ export async function downloadFiles(
 /** A password only fits in a zip; otherwise the number of files decides. */
 export const preferredMode = (count: number, password: string): DownloadMode =>
   password ? "zip" : defaultDownloadMode(count);
-
-export const downloadOutputs = (
-  files: FileData[],
-  archiveName: string,
-  password: string,
-  mime: string,
-) => downloadFiles(files, preferredMode(files.length, password), archiveName, password, mime);

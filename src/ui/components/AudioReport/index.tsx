@@ -14,6 +14,7 @@ export function readSummaries(outputs: FileData[]): AudioSummary[] {
   const tag = /<script type="application\/json" id="audio-check">(.*?)<\/script>/s;
   return outputs.flatMap((file) => {
     const json = tag.exec(decode(file.bytes))?.[1];
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- written by this site's own handler
     return json ? (JSON.parse(json) as AudioSummary[]) : [];
   });
 }
@@ -37,7 +38,7 @@ function Spectrogram({ summary }: { summary: AudioSummary }) {
         <div
           className="audio-report-cutoff"
           aria-hidden="true"
-          style={{ bottom: `${(cutoffHz! / nyquist) * 100}%` }}
+          style={{ bottom: `${(cutoffHz / nyquist) * 100}%` }}
         >
           <span>{cutoff}</span>
         </div>

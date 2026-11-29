@@ -28,7 +28,7 @@ export function categoriesOf(format: FileFormat) {
 export function tidyEdits(settings: Edits, userSettings: Edits = settings): Edits {
   const out: Edits = { ...settings };
   for (const key of ["pages", "password", "protect", "watermark", "redact", "signature"]) {
-    if (typeof out[key] === "string") out[key] = (out[key] as string).trim() || undefined;
+    if (typeof out[key] === "string") out[key] = out[key].trim() || undefined;
     if (out[key] === undefined) delete out[key];
   }
   if (out.speed === 1) delete out.speed;
@@ -45,7 +45,7 @@ export function tidyEdits(settings: Edits, userSettings: Edits = settings): Edit
     out.signature;
   if ((pdfEdit || out.watermark) && !userSettings.quality) delete out.quality;
   // an end before the start would produce an empty file
-  if (out.start && out.end && (out.end as number) <= (out.start as number)) delete out.end;
+  if (out.start && out.end && out.end <= out.start) delete out.end;
   return out;
 }
 

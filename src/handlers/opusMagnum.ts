@@ -158,7 +158,7 @@ function write_twoComplement(input: number): number {
   return output;
 }
 
-function renderMolecule(molecule: OM_Molecule, format: string): Uint8Array {
+function renderMolecule(molecule: OM_Molecule, format: string): Uint8Array<ArrayBuffer> {
   if (molecule.primes.length === 0) {
     throw "Error, empty molecule.";
   }
@@ -817,6 +817,11 @@ export class opusMagnumMainHandler implements FormatHandler {
             break;
           }
 
+          if (puzzle_name.length >= inputFiles[0].name.length) {
+            puzzle_name = stripExt(puzzle_name);
+            break;
+          }
+
           puzzle_name = inputFiles[0].name.substring(0, puzzle_name.length + 1);
         }
 
@@ -914,7 +919,7 @@ export class opusMagnumITMHandler implements FormatHandler {
       for (const file of inputFiles) {
         // Some code copied from mcmap.ts
         console.log("Creating blob for " + file.name + "...");
-        const blob = new Blob([file.bytes as BlobPart], { type: inputFormat.mime });
+        const blob = new Blob([file.bytes], { type: inputFormat.mime });
         console.log("Blob created for " + file.name);
 
         console.log("Creating image for " + file.name + "...");
@@ -1173,7 +1178,7 @@ const text_replace_multi: Dictionary<string[]> = {
   "℅": ["c", "/", "o"],
   "⅐": ["1", "/", "7"],
   "⅑": ["1", "/", "9"],
-  "⅒": ["1", "/", "10"],
+  "⅒": ["1", "/", "1", "0"],
   "⅓": ["1", "/", "3"],
   "⅔": ["2", "/", "3"],
   "⅕": ["1", "/", "5"],

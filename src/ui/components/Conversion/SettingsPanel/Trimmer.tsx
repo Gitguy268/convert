@@ -32,12 +32,12 @@ export default function Trimmer({ file }: { file: File }) {
   const isVideo =
     file.type.startsWith("video/") || /\.(mp4|mov|m4v|webm|mkv|avi)$/i.test(file.name);
 
-  const start = (ConversionSettings.value.start as number | undefined) ?? 0;
-  const end = (ConversionSettings.value.end as number | undefined) ?? duration;
+  const start = ConversionSettings.value.start ?? 0;
+  const end = ConversionSettings.value.end ?? duration;
 
   // the strip of stills is drawn from a second element, so the preview doesn't jump around
   useEffect(() => {
-    if (!isVideo || !duration || !Number.isFinite(duration)) return;
+    if (!isVideo || !duration || !Number.isFinite(duration)) return undefined;
     const state = { cancelled: false };
     const video = document.createElement("video");
     video.muted = true;
@@ -78,6 +78,7 @@ export default function Trimmer({ file }: { file: File }) {
   };
 
   const onKeyDown = (ev: KeyboardEvent) => {
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- a pointer event's target is an element
     if ((ev.target as HTMLElement).closest("input")) return;
     const handled: Record<string, () => void> = {
       i: () => setIn(time),

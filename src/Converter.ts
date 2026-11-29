@@ -12,20 +12,12 @@ import { getHandler } from "./handlers/index.js";
 import { sanitizeOptions } from "./Settings";
 
 if (!("window" in globalThis)) {
-  (globalThis as unknown as { window: typeof globalThis }).window = globalThis;
+  Object.defineProperty(globalThis, "window", {
+    value: globalThis,
+    writable: true,
+    configurable: true,
+  });
 }
-
-type ConvertResult = { inputFiles: FileData[] } & (
-  | {
-      ok: false;
-      error: {
-        name: string;
-        stack?: string;
-        message: string;
-      };
-    }
-  | { ok: true; outputFiles: FileData[] }
-);
 
 export class Converter {
   public name: string;
@@ -48,7 +40,7 @@ export class Converter {
     inputFiles: FileData[],
     { currentStep, totalSteps }: { currentStep: number; totalSteps: number },
     port: MessagePort,
-  ): Promise<ConvertResult> {
+  ): Promise<FileData[]> {
     const controller = new AbortController();
     port.addEventListener("message", ({ data }) => {
       if (data === "abort") controller.abort();
@@ -99,6 +91,7 @@ export class Converter {
         await handler.init(def.supportedFormats);
         if (!handler.ready) throw new Error(`Handler "${def.name}" not ready after init.`);
       }
+      await ctx.checkpoint();
 
       ctx.log(
         `Converting ${path[0].format.format} → ${path[1].format.format} using ${this.name} converter`,
@@ -128,23 +121,9 @@ export class Converter {
       if (inputFiles.length !== 0 && outputFiles.length === 0)
         throw new Error("No files produced.");
 
-      return comlink.transfer({ ok: true, inputFiles, outputFiles }, [
-        ...new Set([...inputFiles, ...outputFiles].map((file) => file.bytes.buffer)),
+      return comlink.transfer(outputFiles, [
+        ...new Set([...outputFiles].map((file) => file.bytes.buffer)),
       ]);
-    } catch (e) {
-      const error = e instanceof Error ? e : new Error(String(e));
-      return comlink.transfer(
-        {
-          ok: false,
-          inputFiles,
-          error: {
-            name: error.name,
-            message: error.message,
-            stack: error.stack,
-          },
-        },
-        [...new Set([...inputFiles].map((file) => file.bytes.buffer))],
-      );
     } finally {
       port.close();
     }

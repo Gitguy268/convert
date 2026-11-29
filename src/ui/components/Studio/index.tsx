@@ -323,10 +323,11 @@ function SubtitleEditor({
         cues.toSorted((a, b) => a.start - b.start),
         (p) => setBusy(`Burning in the subtitles... ${Math.round(p * 100)}%`),
       );
+      // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- these bytes are never on shared memory
       save(bytes as BlobPart, `${stripExt(media.name)}-subtitled.mp4`, "video/mp4");
       setBusy(null);
     } catch (e) {
-      setBusy(`Burning in failed: ${e instanceof Error ? e.message : e}`);
+      setBusy(`Burning in failed: ${e instanceof Error ? e.message : String(e)}`);
     }
   };
 

@@ -9,12 +9,13 @@ class svgToBlobHandler implements FormatHandler {
   public readonly name = "svgToBlob";
   public supportedFormats = [
     Formats.PNG.builder("png").options({ width: true, height: true }).to(),
-    Formats.JPEG.builder("jpeg").options({ width: true, height: true, quality: true }).to(),
-    Formats.WEBP.builder("webp").options({ width: true, height: true, quality: true }).to(),
+    Formats.JPEG.builder("jpeg").options({ width: true, height: true }).to(),
+    Formats.WEBP.builder("webp").options({ width: true, height: true }).to(),
     Formats.SVG.builder("svg").from(),
   ];
   public ready = false;
   public offload = false; // svg does not like createImageBitmap
+  public abortable = true;
 
   #bundle?: CanvasBundle;
 
@@ -30,7 +31,6 @@ class svgToBlobHandler implements FormatHandler {
     convertCtx?: ConvertContext,
   ): Promise<FileData[]> {
     const options = convertCtx?.options;
-    const quality = options?.quality;
     if (!this.#bundle) {
       throw new InitializationError("Handler not initialized.");
     }
@@ -38,6 +38,7 @@ class svgToBlobHandler implements FormatHandler {
 
     const outputFiles: FileData[] = [];
     for (const inputFile of inputFiles) {
+      await convertCtx?.checkpoint();
       // avoid the "Tainted canvases may not be exported" error
       const url = `data:${inputFormat.mime};base64,${inputFile.bytes.toBase64()}`;
 
@@ -51,13 +52,13 @@ class svgToBlobHandler implements FormatHandler {
       const { width, height } = resolveSize(image.naturalWidth, image.naturalHeight, options);
       canvas.width = width;
       canvas.height = height;
+      if (outputFormat.mime === "image/jpeg") {
+        ctx.fillStyle = "white";
+        ctx.fillRect(0, 0, width, height);
+      }
       ctx.drawImage(image, 0, 0, width, height);
 
-      const bytes = await canvasToBlob(
-        this.#bundle,
-        outputFormat.mime,
-        quality === undefined ? undefined : quality / 100,
-      );
+      const bytes = await canvasToBlob(this.#bundle, outputFormat.mime);
       const name = changeExt(inputFile.name, outputFormat.extension);
 
       outputFiles.push({ bytes, name });

@@ -1,3 +1,4 @@
+/* oxlint-disable typescript/no-unnecessary-type-assertion, typescript/no-unsafe-type-assertion -- test doubles and DOM lookups */
 import { afterAll, expect, test } from "bun:test";
 import puppeteer from "puppeteer";
 import { preview } from "vite";
@@ -117,25 +118,24 @@ async function useTool(file: string, tool: string, expectName: RegExp) {
     });
   await convert!.evaluate((el) => (el as HTMLElement).click());
   // the model dialog, unless the model is already in this browser
-  const popupText = () =>
-    page.evaluate(
-      () => (document.querySelector("#popup[open]") as HTMLElement | null)?.innerText ?? "",
-    );
-  await page.waitForFunction(() => !!document.querySelector("#popup[open]"), { timeout: 120_000 });
-  if ((await popupText()).includes("runs an AI model")) {
-    await page.evaluate(() =>
-      (document.querySelector("#popup .model-dialog-primary") as HTMLElement).click(),
-    );
-  }
   await page.waitForFunction(
-    () =>
-      /Conversion (complete|failed|error)|Converted, with failures|did not arrive|could not/.test(
-        (document.querySelector("#popup[open]") as HTMLElement | null)?.innerText ?? "",
-      ),
-    { timeout: 15 * 60_000, polling: 1000 },
+    () => !!document.querySelector("#popup[open], .loading-screen:not(.state-running)"),
+    { timeout: 120_000 },
   );
-  const title = await popupText();
-  expect(title).toContain("Conversion complete!");
+  const asks = await page.evaluate(() => {
+    const button = document.querySelector<HTMLElement>("#popup[open] .model-dialog-primary");
+    button?.click();
+    return !!button;
+  });
+  if (asks) console.log("Downloading the model.");
+  await page.waitForSelector(".loading-screen.state-done, .loading-screen.state-error", {
+    timeout: 15 * 60_000,
+  });
+  const result = await page.$eval(".loading-screen", (el) => el.textContent ?? "");
+  expect(await page.$(".loading-screen.state-done")).not.toBeNull();
+  await page.evaluate(() =>
+    document.querySelector<HTMLElement>(".loading-action-btn.main")!.click(),
+  );
   for (let i = 0; i < 50; i++) {
     // "._" files are macOS's AppleDouble sidecars on a FAT or exFAT drive
     const found = readdirSync(join(work, "downloads")).find(
@@ -146,7 +146,7 @@ async function useTool(file: string, tool: string, expectName: RegExp) {
       return {
         name: found,
         text: readFileSync(join(work, "downloads", found), "utf8"),
-        popup: title,
+        popup: result,
       };
     }
     await Bun.sleep(200);

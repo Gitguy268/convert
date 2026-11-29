@@ -116,6 +116,7 @@ async function describePicture(file: FileData, format: FileFormat) {
   })();
   await magick;
   const settings = new MagickReadSettings();
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the format list was built from these values
   settings.format = format.internal as MagickFormat;
   const picture = MagickImage.create(file.bytes, settings);
   try {
@@ -191,7 +192,7 @@ class metadataHandler implements FormatHandler {
     const isSong = categories.includes(Category.AUDIO) && !categories.includes(Category.VIDEO);
     const outputFiles: FileData[] = [];
     for (const [i, file] of inputFiles.entries()) {
-      ctx?.throwIfAborted();
+      await ctx?.checkpoint();
       ctx?.progress(`Reading ${file.name}...`, i / inputFiles.length);
       const report: Record<string, unknown> = {
         file: file.name,

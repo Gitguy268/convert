@@ -25,6 +25,7 @@ export const isModelId = (id: unknown): id is ModelId =>
 export const modelSize = (id: ModelId) => MODELS[id].files.reduce((n, f) => n + f.size, 0);
 
 /** Where the files come from: Hugging Face, or the same site in test/localModels.browser.test.ts. */
+// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- what this module or a test put there
 const testBase = () => (globalThis as { __LOCAL_MODELS_BASE__?: string }).__LOCAL_MODELS_BASE__;
 
 export const fileUrl = (file: ModelFile) =>
@@ -51,6 +52,7 @@ export async function modelState(id: ModelId): Promise<"ready" | "own" | "missin
   try {
     const dir = await folder(id);
     const marker = await (await dir.getFileHandle(COMPLETE)).getFile();
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- what this module or a test put there
     const { source } = JSON.parse(await marker.text()) as { source: "download" | "own" };
     return source === "own" ? "own" : "ready";
   } catch {
@@ -59,6 +61,7 @@ export async function modelState(id: ModelId): Promise<"ready" | "own" | "missin
 }
 
 async function sha256(bytes: Uint8Array) {
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- what this module or a test put there
   const digest = await crypto.subtle.digest("SHA-256", bytes as BufferSource);
   return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
 }

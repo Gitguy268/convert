@@ -4,7 +4,8 @@ import { parseTar } from "nanotar";
 import createLLVM, { type MainModule as LLVMModule } from "built/clang/llvm.js";
 import wasmUrl from "built/clang/llvm.wasm.gz?url";
 import resourcesUrl from "built/clang/resources.tar.gz?url";
-import { changeExt } from "src/common/index.ts";
+import { changeExt, ownedBytes } from "src/common/index.ts";
+import type { ConvertContext } from "src/ui/ProgressStore.ts";
 import { fetchGzip } from "src/common/gzip.ts";
 
 const sysrootUrls = import.meta.glob<string>("/built/clang/sysroots/*.tar.gz", {
@@ -121,6 +122,7 @@ class clangHandler implements FormatHandler {
     ]),
   ];
   public ready = false;
+  public abortable = true;
 
   #module?: Promise<WebAssembly.Module>;
   #resources?: Promise<Files>;
@@ -146,7 +148,7 @@ class clangHandler implements FormatHandler {
     return sysroot;
   }
 
-  async #run(args: string[], files: Files, sysroot?: Files) {
+  async #run(args: string[], files: Files, sysroot?: Files, ctx?: ConvertContext) {
     this.#module ??= this.#cached(
       WebAssembly.compileStreaming(fetchGzip(wasmUrl, "application/wasm")),
       () => (this.#module = undefined),
@@ -157,18 +159,23 @@ class clangHandler implements FormatHandler {
     const [mod, resources] = await Promise.all([this.#module, this.#resources]);
 
     let output = "";
-    const llvm = await createLLVM({
-      thisProgram: `${BIN_DIR}/llvm`,
-      instantiateWasm(
-        imports: WebAssembly.Imports,
-        ok: (instance: WebAssembly.Instance, mod: WebAssembly.Module) => void,
-      ) {
-        WebAssembly.instantiate(mod, imports).then((instance) => ok(instance, mod));
-        return {};
-      },
-      print: (line: string) => (output += line + "\n"),
-      printErr: (line: string) => (output += line + "\n"),
-    });
+    // emscripten never settles if instantiation fails, so fail through this instead
+    const { promise: failed, reject: fail } = Promise.withResolvers<never>();
+    const llvm = await Promise.race([
+      failed,
+      createLLVM({
+        thisProgram: `${BIN_DIR}/llvm`,
+        instantiateWasm(
+          imports: WebAssembly.Imports,
+          ok: (instance: WebAssembly.Instance, mod: WebAssembly.Module) => void,
+        ) {
+          WebAssembly.instantiate(mod, imports).then((instance) => ok(instance, mod), fail);
+          return {};
+        },
+        print: (line: string) => (output += line + "\n"),
+        printErr: (line: string) => (output += line + "\n"),
+      }),
+    ]);
 
     // clang only picks a linker it could execute, these are never actually run
     llvm.FS.mkdirTree(BIN_DIR, 0o777);
@@ -182,18 +189,22 @@ class clangHandler implements FormatHandler {
     llvm.FS.mkdirTree("/work", 0o777);
     llvm.FS.chdir("/work");
     writeFiles(llvm, "/work", files);
+    await ctx?.checkpoint();
 
     let status: number;
     try {
       status = llvm.callMain(args);
     } catch (error) {
       // exit() and aborts end up here
-      status = (error as { status?: number }).status ?? 1;
+      status =
+        typeof error === "object" && error && "status" in error && typeof error.status === "number"
+          ? error.status
+          : 1;
       if (status === 0) status = 1;
       output += String(error);
     }
 
-    const read = (path: string) => llvm.FS.readFile(`/work/${path}`) as Uint8Array;
+    const read = (path: string) => ownedBytes(llvm.FS.readFile(`/work/${path}`));
     return { status, output, read };
   }
 
@@ -201,6 +212,7 @@ class clangHandler implements FormatHandler {
     inputFiles: FileData[],
     inputFormat: FileFormat,
     outputFormat: FileFormat,
+    ctx?: ConvertContext,
   ): Promise<FileData[]> {
     const [key, kind] = outputFormat.internal.split(":");
     const target = TARGETS[key];
@@ -241,6 +253,7 @@ class clangHandler implements FormatHandler {
           [clang, "-x", language, inputFile.name, "-S", "-o", outputName, ...args],
           files,
           sysroot,
+          ctx,
         );
         if (status !== 0) throw new Error(`clang failed:\n${output}`);
         outputFiles.push({
@@ -255,6 +268,7 @@ class clangHandler implements FormatHandler {
         [clang, "-x", language, inputFile.name, "-c", "-o", "out.o", ...args],
         files,
         sysroot,
+        ctx,
       );
       if (compile.status !== 0) throw new Error(`clang failed:\n${compile.output}`);
 
@@ -263,13 +277,14 @@ class clangHandler implements FormatHandler {
         [clang, "-###", "out.o", "-o", outputName, ...args],
         objects,
         sysroot,
+        ctx,
       );
       if (plan.status !== 0) throw new Error(`clang failed:\n${plan.output}`);
       const jobs = parseJobs(plan.output);
       if (jobs.length !== 1) throw new Error(`Expected a single link job:\n${plan.output}`);
       const [linker, ...linkArgs] = jobs[0];
 
-      const link = await this.#run([linker, ...linkArgs], objects, sysroot);
+      const link = await this.#run([linker, ...linkArgs], objects, sysroot, ctx);
       if (link.status !== 0) throw new Error(`Linking failed:\n${link.output}`);
       outputFiles.push({
         name: changeExt(inputFile.name, outputDefinition.extension),

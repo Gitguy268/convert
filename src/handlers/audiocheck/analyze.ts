@@ -39,13 +39,13 @@ export function analyzeSpectrum(channels: readonly Float32Array[], sampleRate: n
     const start = Math.round(f * step);
     column.fill(0);
     for (const data of channels) {
-      for (let i = 0; i < n; i++) input[i] = (data[start + i] ?? 0) * window[i]!;
+      for (let i = 0; i < n; i++) input[i] = (data[start + i] ?? 0) * window[i];
       fft.realTransform(out, input);
       for (let k = 0; k < half; k++) {
-        const p = out[2 * k]! ** 2 + out[2 * k + 1]! ** 2;
-        sum[k]! += p;
+        const p = out[2 * k] ** 2 + out[2 * k + 1] ** 2;
+        sum[k] += p;
         const row = Math.floor((k * SPEC_ROWS) / half);
-        if (p > column[row]!) column[row] = p;
+        if (p > column[row]) column[row] = p;
       }
     }
     const c0 = Math.floor((f * SPEC_COLS) / frames);
@@ -53,7 +53,7 @@ export function analyzeSpectrum(channels: readonly Float32Array[], sampleRate: n
     for (let c = c0; c < c1; c++) {
       for (let r = 0; r < SPEC_ROWS; r++) {
         const i = r * SPEC_COLS + c;
-        if (column[r]! > cells[i]!) cells[i] = column[r]!;
+        if (column[r] > cells[i]) cells[i] = column[r]!;
       }
     }
   }
@@ -66,13 +66,13 @@ export function analyzeSpectrum(channels: readonly Float32Array[], sampleRate: n
     const k0 = Math.ceil((b * BAND_HZ) / binHz);
     const k1 = Math.max(k0 + 1, Math.ceil(((b + 1) * BAND_HZ) / binHz));
     let p = 0;
-    for (let k = k0; k < k1 && k < half; k++) p += sum[k]!;
+    for (let k = k0; k < k1 && k < half; k++) p += sum[k];
     bands[b] = 10 * Math.log10(p / (k1 - k0) / (frames * channels.length) / full + 1e-20);
   }
   const image = new Uint8Array(cells.length);
   const [lo, hi] = SPEC_DB;
   for (let i = 0; i < cells.length; i++) {
-    const db = 10 * Math.log10(cells[i]! / full + 1e-20);
+    const db = 10 * Math.log10(cells[i] / full + 1e-20);
     image[i] = Math.max(0, Math.min(255, Math.round(((db - lo) / (hi - lo)) * 255)));
   }
   return { bands, image };
@@ -129,7 +129,7 @@ export function findCutoff(bands: Float32Array): Cutoff | null {
     // The edge is where the level is 6 dB under the plateau's trend, which is where a
     // windowed-sinc filter (resamplers, encoders) has its nominal cutoff.
     let j = top - span;
-    while (j < i && bands[j]! >= plateau + tilt * (j - (top - 1.5 * span)) - 6) j++;
+    while (j < i && bands[j] >= plateau + tilt * (j - (top - 1.5 * span)) - 6) j++;
     return { hz: j * BAND_HZ, dropDb: plateau - above };
   }
   return null;
@@ -155,7 +155,7 @@ const LAME_LOWPASS: readonly (readonly [kbps: number, hz: number])[] = [
 const LAME_EDGE_OFFSET = 450;
 
 function bitrateFor(hz: number): number {
-  let best = LAME_LOWPASS[0]!;
+  let best = LAME_LOWPASS[0];
   for (const row of LAME_LOWPASS) {
     if (Math.abs(row[1] - LAME_EDGE_OFFSET - hz) < Math.abs(best[1] - LAME_EDGE_OFFSET - hz))
       best = row;
@@ -164,7 +164,7 @@ function bitrateFor(hz: number): number {
 }
 
 function lowpassFor(kbps: number): number {
-  let best = LAME_LOWPASS[0]!;
+  let best = LAME_LOWPASS[0];
   for (const row of LAME_LOWPASS)
     if (Math.abs(row[0] - kbps) < Math.abs(best[0] - kbps)) best = row;
   return best[1];
@@ -209,7 +209,7 @@ function digest(
   let o = 0;
   for (let i = 0; i < length; i++) {
     for (let c = 0; c < nch; c++) {
-      const sample = channels[c]![i]!;
+      const sample = channels[c][i];
       const x = sample * (sample > 0 ? positiveScale : scale);
       const v = Math.round(x);
       // Float32 rounding leaves up to about 0.002 here; anything not decoded exactly is far off.
@@ -243,7 +243,7 @@ export function sampleStats(channels: readonly Float32Array[]): SampleStats {
   let lo = 0;
   for (const data of channels) {
     for (let i = 0; i < data.length; i++) {
-      const v = data[i]!;
+      const v = data[i];
       if (v > hi) hi = v;
       else if (v < lo) lo = v;
     }

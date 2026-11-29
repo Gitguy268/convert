@@ -282,7 +282,7 @@ export function encodeWav(samples: Float32Array, rate = SAMPLE_RATE): Uint8Array
   const out = new Uint8Array(44 + samples.length * 2);
   const view = new DataView(out.buffer);
   const text = (at: number, s: string) =>
-    [...s].forEach((c, i) => view.setUint8(at + i, c.charCodeAt(0)));
+    Array.from(s).forEach((c, i) => view.setUint8(at + i, c.charCodeAt(0)));
   text(0, "RIFF");
   view.setUint32(4, 36 + samples.length * 2, true);
   text(8, "WAVEfmt ");
@@ -488,7 +488,7 @@ class modelToolsHandler implements FormatHandler {
       if (!segments.length) throw new Error(`No speech was found in ${file.name}.`);
       const cues: Cue[] = [];
       for (const [i, [start, end]] of segments.entries()) {
-        ctx?.throwIfAborted();
+        await ctx?.checkpoint();
         ctx?.progress(
           `Transcribing ${file.name}: part ${i + 1} of ${segments.length}`,
           i / segments.length,

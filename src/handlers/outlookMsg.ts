@@ -6,6 +6,7 @@ import msgreader from "@kenjiuno/msgreader";
 
 // the package is CommonJS with a "default" export, and depending on the bundler this import is
 // either the class or the module around it
+// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- a CommonJS module, wrapped once or twice
 const MsgReader = (msgreader as unknown as { default?: typeof msgreader }).default ?? msgreader;
 
 const MSG = new FormatDefinition(

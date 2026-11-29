@@ -12,6 +12,12 @@ import {
 } from "@imagemagick/magick-wasm";
 import { optimise } from "@jsquash/oxipng";
 
+function toMagickFormat(name: string): MagickFormat {
+  const format = Object.values(MagickFormat).find((format) => format === name);
+  if (!format) throw new Error(`ImageMagick doesn't know the format "${name}".`);
+  return format;
+}
+
 import mime from "mime";
 import magickWasmUrl from "@imagemagick/magick-wasm/magick.wasm?url";
 import normalizeMimeType from "../normalizeMimeType.ts";
@@ -149,8 +155,8 @@ class ImageMagickHandler implements FormatHandler {
       }
       return outputs;
     }
-    const inputMagickFormat = inputFormat.internal as MagickFormat;
-    const outputMagickFormat = outputFormat.internal as MagickFormat;
+    const inputMagickFormat = toMagickFormat(inputFormat.internal);
+    const outputMagickFormat = toMagickFormat(outputFormat.internal);
 
     const inputSettings = new MagickReadSettings();
     inputSettings.format = inputMagickFormat;
@@ -160,11 +166,11 @@ class ImageMagickHandler implements FormatHandler {
 
     ctx?.log(`Initialising ImageMagick for ${inputFiles.length} files...`);
 
-    let bytes: Uint8Array = await new Promise((resolve) => {
+    await ctx?.checkpoint();
+    let bytes = await new Promise<Uint8Array<ArrayBuffer>>((resolve) => {
       MagickImageCollection.use((outputCollection) => {
         let processedCount = 0;
         for (const inputFile of inputFiles) {
-          ctx?.throwIfAborted();
           const progressMsg = `Reading ${inputFile.name}...`;
           ctx?.progress(progressMsg, processedCount / inputFiles.length);
           ctx?.log(progressMsg);
@@ -216,6 +222,7 @@ class ImageMagickHandler implements FormatHandler {
                 const overlay = createCanvas(image.width, image.height);
                 drawWatermark(overlay.ctx, image.width, image.height, watermark);
                 const stamp = MagickImage.create();
+                // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- an OffscreenCanvas reads the same way
                 stamp.readFromCanvas(overlay.canvas as unknown as HTMLCanvasElement);
                 image.composite(stamp, CompositeOperator.Over);
                 stamp.dispose();

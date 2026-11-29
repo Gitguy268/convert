@@ -148,78 +148,85 @@ class mediabunnyHandler implements FormatHandler {
         formats: [mbInputFormat],
         source,
       });
-      const output = new mb.Output({
-        format: mbOutputFormat,
-        target: new mb.BufferTarget(),
-      });
-      const { maxSize, start, end, stripMetadata } = options;
-      // a start past the end gives a file without a single packet, which is no result
-      if (start !== undefined && start >= (await input.computeDuration()))
-        throw new NothingToConvertError(
-          `Nothing of ${inputFile.name} lies between the start and the end that were set.`,
+      try {
+        const output = new mb.Output({
+          format: mbOutputFormat,
+          target: new mb.BufferTarget(),
+        });
+        const { maxSize, start, end, stripMetadata } = options;
+        // a start past the end gives a file without a single packet, which is no result
+        if (start !== undefined && start >= (await input.computeDuration()))
+          throw new NothingToConvertError(
+            `Nothing of ${inputFile.name} lies between the start and the end that were set.`,
+          );
+        // without a bitrate mediabunny copies the streams, which makes a same-format run pointless
+        const fallbackBitrate = inputFormat.internal === outputFormat.internal && mb.QUALITY_MEDIUM;
+        const videoCodec = fromFFmpegName(
+          mbOutputFormat.getSupportedVideoCodecs(),
+          options.videoCodec,
         );
-      // without a bitrate mediabunny copies the streams, which makes a same-format run pointless
-      const fallbackBitrate = inputFormat.internal === outputFormat.internal && mb.QUALITY_MEDIUM;
-      const videoCodec = fromFFmpegName(
-        mbOutputFormat.getSupportedVideoCodecs(),
-        options.videoCodec,
-      );
-      const conversion = await mb.Conversion.init({
-        input,
-        output,
-        video: (track) => {
-          const landscape = track.displayWidth >= track.displayHeight;
-          const tooLarge =
-            !options.width &&
-            !options.height &&
-            maxSize &&
-            Math.max(track.displayWidth, track.displayHeight) > maxSize;
-          return {
-            // the other side follows from the aspect ratio
-            width: options.width ?? (tooLarge && landscape ? maxSize : undefined),
-            height: options.height ?? (tooLarge && !landscape ? maxSize : undefined),
-            fit: options.width && options.height ? "fill" : undefined,
-            frameRate: options.fps,
-            codec: videoCodec,
-            // settings are in kbps, mediabunny wants an integer of bits per second
+        const conversion = await mb.Conversion.init({
+          input,
+          output,
+          video: (track) => {
+            const landscape = track.displayWidth >= track.displayHeight;
+            const tooLarge =
+              !options.width &&
+              !options.height &&
+              maxSize &&
+              Math.max(track.displayWidth, track.displayHeight) > maxSize;
+            return {
+              // the other side follows from the aspect ratio
+              width: options.width ?? (tooLarge && landscape ? maxSize : undefined),
+              height: options.height ?? (tooLarge && !landscape ? maxSize : undefined),
+              fit: options.width && options.height ? "fill" : undefined,
+              frameRate: options.fps,
+              codec: videoCodec,
+              // settings are in kbps, mediabunny wants an integer of bits per second
+              bitrate:
+                (options.videoBitrate && Math.round(options.videoBitrate * 1000)) ||
+                fallbackBitrate ||
+                undefined,
+            };
+          },
+          audio: {
+            sampleRate: options.sampleRate,
+            numberOfChannels: options.channels,
+            codec: audioCodec,
             bitrate:
-              (options.videoBitrate && Math.round(options.videoBitrate * 1000)) ||
+              (options.audioBitrate && Math.round(options.audioBitrate * 1000)) ||
               fallbackBitrate ||
               undefined,
-          };
-        },
-        audio: {
-          sampleRate: options.sampleRate,
-          numberOfChannels: options.channels,
-          codec: audioCodec,
-          bitrate:
-            (options.audioBitrate && Math.round(options.audioBitrate * 1000)) ||
-            fallbackBitrate ||
-            undefined,
-        },
-        trim: { start, end },
-        tags: stripMetadata ? {} : undefined,
-      });
+          },
+          trim: { start, end },
+          tags: stripMetadata ? {} : undefined,
+        });
 
-      conversion.onProgress = (progress, seconds) => {
-        ctx?.progress(
-          `Transcoding... (${seconds.toFixed(1)}s processed)`,
-          (i + progress) / inputFiles.length,
-        );
-      };
+        conversion.onProgress = (progress, seconds) => {
+          ctx?.progress(
+            `Transcoding... (${seconds.toFixed(1)}s processed)`,
+            (i + progress) / inputFiles.length,
+          );
+        };
 
-      await conversion.execute({
-        pauseSignal: ctx?.signal,
-      });
+        // pausing keeps the abort an AbortError, cancelling then closes the codecs and the output
+        await conversion.execute({
+          pauseSignal: ctx?.signal,
+        });
+        if (conversion.state !== "done") {
+          await conversion.cancel();
+          await ctx?.checkpoint();
+        }
 
-      ctx?.throwIfAborted();
+        if (conversion.state !== "done" || !output.target.buffer)
+          throw new Error("conversion isnt done after completing");
 
-      if (conversion.state !== "done" || !output.target.buffer)
-        throw new Error("conversion isnt done after completing");
+        const name = changeExt(inputFile.name, outputFormat.extension);
 
-      const name = changeExt(inputFile.name, outputFormat.extension);
-
-      outputFiles.push({ name, bytes: new Uint8Array(output.target.buffer) });
+        outputFiles.push({ name, bytes: new Uint8Array(output.target.buffer) });
+      } finally {
+        input.dispose();
+      }
     }
 
     return outputFiles;

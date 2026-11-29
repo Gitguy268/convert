@@ -2,7 +2,7 @@ import type { FileData, FileFormat, FormatHandler } from "../FormatHandler.ts";
 import { FormatDefinition } from "../FormatHandler.ts";
 import Formats, { Category } from "src/Formats.ts";
 import type { ConvertContext } from "src/ui/ProgressStore.ts";
-import { changeExt } from "src/common/index.ts";
+import { changeExt, ownedBytes } from "src/common/index.ts";
 
 /**
  * Removes what a picture says about itself (camera, time, place, editing software, comments)
@@ -391,7 +391,7 @@ class stripMetadataHandler implements FormatHandler {
       const strip = kind === "jpeg" ? stripJpeg : kind === "png" ? stripPng : stripWebp;
       return {
         name: changeExt(file.name, outputFormat.extension, "-clean"),
-        bytes: strip(file.bytes),
+        bytes: ownedBytes(strip(file.bytes)),
       };
     });
   }

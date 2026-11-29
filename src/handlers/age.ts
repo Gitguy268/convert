@@ -2,7 +2,7 @@ import type { FileData, FileFormat, FormatHandler } from "../FormatHandler.ts";
 import { FormatDefinition } from "../FormatHandler.ts";
 import { Category, SpecialFormats } from "src/Formats.ts";
 import type { ConvertContext } from "src/ui/ProgressStore.ts";
-import { stripExt } from "src/common/index.ts";
+import { stripExt, ownedBytes } from "src/common/index.ts";
 import { filePath } from "src/common/path.ts";
 import { uniqueNames } from "src/batch.ts";
 
@@ -62,7 +62,7 @@ class ageHandler implements FormatHandler {
     outputFormat: FileFormat,
     ctx?: ConvertContext,
   ): Promise<FileData[]> {
-    const secret = (ctx?.options.passphrase as string | undefined)?.trim();
+    const secret = ctx?.options.passphrase?.trim();
     if (!secret) {
       throw new Error("Set a passphrase in Settings first (or age public keys, or a secret key).");
     }
@@ -76,7 +76,7 @@ class ageHandler implements FormatHandler {
       else decrypter.addPassphrase(secret);
       const outputs: FileData[] = [];
       for (const [i, file] of inputFiles.entries()) {
-        ctx?.throwIfAborted();
+        await ctx?.checkpoint();
         ctx?.progress(`Opening ${file.name}...`, i / inputFiles.length);
         const head = new TextDecoder().decode(file.bytes.subarray(0, MAGIC.length));
         if (head !== MAGIC) throw new Error(`${file.name} is not an age file (or it is armored).`);
@@ -91,7 +91,10 @@ class ageHandler implements FormatHandler {
             },
           );
         }
-        outputs.push({ name: file.name.replace(/\.age$/i, "") || "decrypted", bytes });
+        outputs.push({
+          name: file.name.replace(/\.age$/i, "") || "decrypted",
+          bytes: ownedBytes(bytes),
+        });
       }
       return outputs;
     }
@@ -118,7 +121,7 @@ class ageHandler implements FormatHandler {
       plain = { name: `${stripExt(inputFiles[0].name)}-vault.zip`, bytes: await writer.close() };
     }
     ctx?.progress(`Encrypting ${plain.name}...`, 0.5);
-    return [{ name: `${plain.name}.age`, bytes: await encrypter.encrypt(plain.bytes) }];
+    return [{ name: `${plain.name}.age`, bytes: ownedBytes(await encrypter.encrypt(plain.bytes)) }];
   }
 }
 

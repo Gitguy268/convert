@@ -1,7 +1,7 @@
 import { elementToSVG, inlineResources } from "dom-to-svg";
 import Formats from "src/Formats.ts";
 import type { FileData, FileFormat, FormatHandler } from "../FormatHandler.ts";
-import { decode, encode } from "src/common/index.ts";
+import { changeExt, decode, encode } from "src/common/index.ts";
 import type { ConvertContext } from "src/ui/ProgressStore.ts";
 
 function nextPaint(): Promise<void> {
@@ -113,7 +113,8 @@ async function htmlContentToSvgString(
     frame.contentDocument!.body.appendChild(host);
     const shadow = host.attachShadow({ mode: "closed" });
 
-    const html = parsed.documentElement.cloneNode(true) as HTMLElement;
+    const html = parsed.documentElement.cloneNode(true);
+    if (!(html instanceof HTMLElement)) throw new Error("The document has no HTML root.");
     shadow.appendChild(html);
     const root = html.querySelector("body")!;
 
@@ -131,6 +132,7 @@ class htmlToSvgHandler implements FormatHandler {
   ];
   public ready = false;
   public offload = false; // very dom heavy
+  public abortable = true;
 
   async init() {
     this.ready = true;
@@ -148,13 +150,14 @@ class htmlToSvgHandler implements FormatHandler {
     const outputFiles: FileData[] = [];
 
     for (const inputFile of inputFiles) {
+      await ctx?.checkpoint();
       const { name, bytes } = inputFile;
       const htmlStr = decode(bytes);
       const svgStr = await htmlContentToSvgString(htmlStr, {
         width: ctx?.options.width,
         height: ctx?.options.height,
       });
-      const newName = (name.endsWith(".html") ? name.slice(0, -5) : name) + ".svg";
+      const newName = changeExt(name, outputFormat.extension);
       outputFiles.push({
         name: newName,
         bytes: encode(svgStr),

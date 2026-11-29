@@ -1,3 +1,4 @@
+/* oxlint-disable typescript/no-unsafe-type-assertion -- test doubles and DOM lookups */
 import { expect, test } from "bun:test";
 import { asciiHtml, faviconFiles, writeIco } from "../../src/handlers/imageTools.ts";
 import { halftone, PAPER } from "../../src/handlers/halftone/engine.ts";

@@ -26,6 +26,7 @@ const LOADERS: Record<string, Load> = {
 const EXPORTERS: Record<string, (object: THREE.Object3D) => Promise<BlobPart>> = {
   async glb(object) {
     const { GLTFExporter } = await import("three/addons/exporters/GLTFExporter.js");
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the library's types are looser than what it gives
     return (await new GLTFExporter().parseAsync(object, { binary: true })) as ArrayBuffer;
   },
   async gltf(object) {
@@ -34,7 +35,7 @@ const EXPORTERS: Record<string, (object: THREE.Object3D) => Promise<BlobPart>> =
   },
   async usdz(object) {
     const { USDZExporter } = await import("three/addons/exporters/USDZExporter.js");
-    return (await new USDZExporter().parseAsync(object)) as Uint8Array<ArrayBuffer>;
+    return await new USDZExporter().parseAsync(object);
   },
 };
 
@@ -44,8 +45,10 @@ const EXPORTERS: Record<string, (object: THREE.Object3D) => Promise<BlobPart>> =
  */
 function dropMissingTextures(object: THREE.Object3D) {
   object.traverse((child) => {
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the library's types are looser than what it gives
     const materials = (child as THREE.Mesh).material ?? [];
     for (const material of Array.isArray(materials) ? materials : [materials]) {
+      // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the library's types are looser than what it gives
       const slots = material as unknown as Record<string, unknown>;
       for (const [slot, value] of Object.entries(slots)) {
         if (value instanceof THREE.Texture && !value.image) slots[slot] = null;

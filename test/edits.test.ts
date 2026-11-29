@@ -1,3 +1,4 @@
+/* oxlint-disable typescript/no-unsafe-type-assertion -- test doubles and DOM lookups */
 import { expect, test } from "bun:test";
 import type { HandlerDefinition } from "../src/FormatHandler.js";
 import Formats from "../src/Formats.js";
@@ -12,10 +13,9 @@ import {
   ffmpegTrimArgs,
   tidyEdits,
 } from "../src/edits.js";
-import { Settings, isValidOption, type OptionSpec } from "../src/Settings.js";
+import { Settings, isValidOption } from "../src/Settings.js";
 
-const valid = (key: keyof typeof Settings, value: unknown) =>
-  isValidOption(Settings[key] as OptionSpec, value);
+const valid = (key: keyof typeof Settings, value: unknown) => isValidOption(Settings[key], value);
 
 test("the fork's settings check their values the way the old form did", () => {
   expect(valid("pages", " 2-5,8 ")).toBe(true);

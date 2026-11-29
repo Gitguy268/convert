@@ -1,6 +1,7 @@
 import type { FileData, FileFormat, HandlerDefinition } from "./FormatHandler.js";
 import { formatIdentifier, sameFormat } from "./FormatHandler.js";
 import { getExt, stripExt } from "./common/index.js";
+import { fileSize } from "./common/largeFiles.js";
 import { AUDIO_FILES, Category } from "./Formats.js";
 import { detectFormatMatches } from "./detectFormat.js";
 
@@ -63,9 +64,7 @@ export function uniqueNames(names: string[]): string[] {
  */
 export function keepSmaller(inputs: FileData[], outputs: FileData[]): FileData[] {
   if (inputs.length !== outputs.length) return outputs;
-  return outputs.map((output, i) =>
-    output.bytes.length < inputs[i].bytes.length ? output : inputs[i],
-  );
+  return outputs.map((output, i) => (fileSize(output) < fileSize(inputs[i]) ? output : inputs[i]));
 }
 
 /** Input formats a file could be, best match first (upstream's shared detection, src/detectFormat.ts). */

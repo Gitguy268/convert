@@ -1,7 +1,7 @@
 import {
   type FileFormat,
   type FileData,
-  type ConvertPathNode,
+  ConvertPathNode,
   type HandlerDefinition,
   formatIdentifier,
   sameFormat,
@@ -22,6 +22,7 @@ import { distributeOptions, type ConvertOptions } from "./Settings.js";
 import { resetSettings } from "./ui/ConversionSettingsStore.js";
 import { altersContent, compressorsFor } from "./edits.js";
 import { keepSmaller } from "./batch.js";
+import { fileSize, purgeOutputs } from "./common/largeFiles.js";
 
 type FileRecord = Record<`${string}-${string}`, File>;
 
@@ -295,7 +296,7 @@ async function attemptConvertPath(
   return { files, path };
 }
 
-const totalBytes = (files: FileData[]) => files.reduce((sum, file) => sum + file.bytes.length, 0);
+const totalBytes = (files: FileData[]) => files.reduce((sum, file) => sum + fileSize(file), 0);
 
 /** Whether some handler accepts SpecialFormats.ANY and directly outputs `format`, e.g. packing into a zip. */
 const acceptsAnyInto = (format: FileFormat) =>
@@ -491,6 +492,57 @@ window.tryConvertByTraversing = async function (
   }
 };
 
+/**
+ * Converts files that are too large to hold in memory: one step, through a handler that reads
+ * them piece by piece. Handlers that honour every setting go first.
+ */
+async function convertStreaming(
+  files: FileData[],
+  from: ConvertPathNode,
+  to: ConvertPathNode,
+  abort: AbortSignal,
+  settings: ConvertOptions,
+) {
+  const compress = sameFormat(from.format, to.format);
+  const targets: [FileFormat, HandlerDefinition][] = compress
+    ? compressorsFor(to.format, window.handlerDefs, settings)
+    : [
+        [to.format, to.handler],
+        ...window.handlerDefs.flatMap((handler): [FileFormat, HandlerDefinition][] => {
+          if (handler.name === to.handler.name) return [];
+          const format = handler.supportedFormats?.find((f) => f.to && sameFormat(f, to.format));
+          return format ? [[format, handler]] : [];
+        }),
+      ];
+  const paths = targets
+    .filter(
+      ([, handler]) =>
+        // the handler of the chosen output may be a copy that predates the format cache
+        window.handlerDefs.find((h) => h.name === handler.name)?.streams &&
+        handler.supportedFormats?.some((f) => f.from && sameFormat(f, from.format)),
+    )
+    .map(([format, handler]) =>
+      distributeOptions([from, new ConvertPathNode(handler, format)], settings),
+    )
+    .toSorted((a, b) => a.unsupported.length - b.unsupported.length);
+
+  for (const { path, unsupported } of paths) {
+    const attempt = await attemptConvertPath(files, path, abort);
+    if (!attempt) continue;
+    if (unsupported.length) {
+      ProgressStore.log(`This conversion can't apply ${unsupported.join(", ")}.`, "warn");
+    }
+    if (compress) {
+      if (attempt.files.length === files.length) {
+        attempt.files = attempt.files.map((file, i) => ({ ...file, name: files[i].name }));
+      }
+      if (!altersContent(settings)) attempt.files = keepSmaller(files, attempt.files);
+    }
+    return attempt;
+  }
+  return null;
+}
+
 async function convertByTraversing(
   files: FileData[],
   from: ConvertPathNode,
@@ -500,6 +552,8 @@ async function convertByTraversing(
 ) {
   deadEndAttempts = [];
   await window.traversionGraph.clearDeadEndPaths();
+
+  if (files.some((file) => file.blob)) return convertStreaming(files, from, to, abort, settings);
 
   // "Compress": a trusted handler turns the file into a smaller one of the same format. The
   // graph would also find self conversions, but through any handler that reads and writes the
@@ -575,5 +629,6 @@ async function initSupportedFormats() {
 }
 
 void initSupportedFormats();
+void purgeOutputs();
 
 console.debug(ConversionOptions);

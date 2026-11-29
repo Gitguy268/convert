@@ -9,6 +9,12 @@ import normalizeMimeType from "../normalizeMimeType.ts";
 import Formats, { Category, type CategoryType } from "src/Formats.ts";
 import { changeExt, encode, ownedBytes } from "src/common/index.ts";
 import { fetchGzip } from "src/common/gzip.ts";
+import {
+  createOutputFile,
+  mountInput,
+  mountOutput,
+  type OutputFile,
+} from "src/common/largeFiles.ts";
 import type { FormatOptions } from "src/Settings.ts";
 import {
   categoriesOf,
@@ -81,6 +87,7 @@ class FFmpegHandler implements FormatHandler {
   public supportedFormats: FileFormat[] = [];
   public ready = false;
   public abortable = true;
+  public streams = true;
 
   #module?: Promise<WebAssembly.Module>;
 
@@ -443,30 +450,46 @@ class FFmpegHandler implements FormatHandler {
     return this.doConvertWithArgs(inputFiles, inputFormat, outputFormat, undefined, ctx);
   }
 
-  /** Runs one command on one file and returns what it wrote to `output`, with its log. */
+  /** Puts an input in FFmpeg's filesystem: in memory, or read from its blob as FFmpeg asks. */
+  #addInput(ffmpeg: FFmpegModule, entryName: string, file: FileData) {
+    if (file.blob) mountInput(ffmpeg.FS, entryName, file.blob);
+    else ffmpeg.FS.writeFile(entryName, new Uint8Array(file.bytes));
+  }
+
+  /**
+   * Runs one command on one file and returns what it wrote to `output`, with its log. For a
+   * file that came as a blob, the output goes to disk and is returned as one.
+   */
   async #runOnFile(
-    bytes: Uint8Array,
+    file: FileData,
     entryName: string,
     command: string[],
     ctx?: ConvertContext,
     extraFiles: Record<string, Uint8Array> = {},
   ) {
     let output: Uint8Array | undefined;
-    const stdout = await this.execFFmpeg(command, {
-      preRun: (ffmpeg) => {
-        ffmpeg.FS.writeFile(entryName, new Uint8Array(bytes));
-        for (const [name, data] of Object.entries(extraFiles)) ffmpeg.FS.writeFile(name, data);
-      },
-      postRun: (ffmpeg) => {
-        try {
-          // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- readFile without an encoding gives bytes
-          output = ffmpeg.FS.readFile("output") as Uint8Array;
-        } catch {} // no output, which the caller reports
-      },
-      log: (str) => ctx?.log(str, "debug"),
-      abort: ctx?.signal,
-    });
-    return { output, stdout };
+    const disk = file.blob && command.includes("output") ? await createOutputFile() : undefined;
+    try {
+      const stdout = await this.execFFmpeg(disk ? ["-y", ...command] : command, {
+        preRun: (ffmpeg) => {
+          this.#addInput(ffmpeg, entryName, file);
+          for (const [name, data] of Object.entries(extraFiles)) ffmpeg.FS.writeFile(name, data);
+          if (disk) mountOutput(ffmpeg.FS, "output", disk);
+        },
+        postRun: (ffmpeg) => {
+          if (disk) return;
+          try {
+            // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- readFile without an encoding gives bytes
+            output = ffmpeg.FS.readFile("output") as Uint8Array;
+          } catch {} // no output, which the caller reports
+        },
+        log: (str) => ctx?.log(str, "debug"),
+        abort: ctx?.signal,
+      });
+      return { output, blob: await disk?.finish(), stdout };
+    } finally {
+      await disk?.discard();
+    }
   }
 
   /**
@@ -488,9 +511,10 @@ class FFmpegHandler implements FormatHandler {
       await ctx?.checkpoint();
       const command = ["-hide_banner", "-nostdin", ...input, "-i", entryName];
       command.push("-f", format.internal, ...output, "output");
-      const result = await this.#runOnFile(file.bytes, entryName, command, ctx);
+      const result = await this.#runOnFile(file, entryName, command, ctx);
       await ctx?.checkpoint();
-      if (!result.output?.length || result.stdout.includes("Conversion failed!"))
+      const written = result.blob?.size ?? result.output?.length;
+      if (!written || result.stdout.includes("Conversion failed!"))
         throw new Error(`FFmpeg could not copy the streams of ${file.name}.`);
       // a start past the end makes FFmpeg seek back to the last keyframe and copy from there,
       // and it calls a file without a single packet a success
@@ -506,7 +530,11 @@ class FFmpegHandler implements FormatHandler {
           `Nothing of ${file.name} lies between the start and the end that were set.`,
         );
       }
-      outputFiles.push({ name: file.name, bytes: new Uint8Array(result.output) });
+      outputFiles.push({
+        name: file.name,
+        bytes: result.output ? new Uint8Array(result.output) : new Uint8Array(0),
+        blob: result.blob,
+      });
     }
 
     ctx?.progress("Conversion complete!", 1);
@@ -608,12 +636,7 @@ class FFmpegHandler implements FormatHandler {
     if (edits.normalize && !options.sampleRate && !args?.includes("-ar") && direct) {
       // loudnorm works at 192 kHz and hands that on, so ask for the rate the file came in
       const entry = `file_0.${inputFormat.extension}`;
-      const probe = await this.#runOnFile(
-        inputFiles[0].bytes,
-        entry,
-        ["-hide_banner", "-i", entry],
-        ctx,
-      );
+      const probe = await this.#runOnFile(inputFiles[0], entry, ["-hide_banner", "-i", entry], ctx);
       command.push("-ar", /Audio: .*?, (\d+) Hz/.exec(probe.stdout)?.[1] ?? "48000");
     }
     // GIF's palette pass needs the finished filter chain, so it runs just before the conversion
@@ -629,7 +652,7 @@ class FFmpegHandler implements FormatHandler {
       ctx?.log(`Preparing ${inputFiles.length} input files...`);
       for (const file of inputFiles) {
         const entryName = `file_${fileIndex++}.${inputFormat.extension}`;
-        ffmpeg.FS.writeFile(entryName, new Uint8Array(file.bytes));
+        this.#addInput(ffmpeg, entryName, file);
         listString += `file '${entryName}'\n`;
         if (forceFPS) listString += `duration ${1 / forceFPS}\n`;
       }
@@ -638,8 +661,12 @@ class FFmpegHandler implements FormatHandler {
     };
 
     let fileData: Uint8Array | string | undefined;
+    const large = inputFiles.some((file) => file.blob);
+    let disk: OutputFile | undefined;
+    let diskFailed: { reason?: unknown } = {};
 
     const postRun = (ffmpeg: FFmpegModule) => {
+      if (large) return;
       try {
         fileData = ffmpeg.FS.readFile("output");
       } catch {} // swallow
@@ -706,9 +733,25 @@ class FFmpegHandler implements FormatHandler {
       }
     }
 
-    const stdout = await this.execFFmpeg(command, { preRun, postRun, log, abort: ctx?.signal });
-
-    await ctx?.checkpoint();
+    let blob: File | undefined;
+    let stdout: string;
+    try {
+      if (large) disk = await createOutputFile();
+      stdout = await this.execFFmpeg(large ? ["-y", ...command] : command, {
+        preRun: (ffmpeg) => {
+          preRun(ffmpeg);
+          if (disk) diskFailed = mountOutput(ffmpeg.FS, "output", disk);
+        },
+        postRun,
+        log,
+        abort: ctx?.signal,
+      });
+      await ctx?.checkpoint();
+      if (diskFailed.reason) throw diskFailed.reason;
+      if (!stdout.includes("Conversion failed!\n")) blob = await disk?.finish();
+    } finally {
+      await disk?.discard();
+    }
 
     if (stdout.includes("Conversion failed!\n")) {
       ctx?.log("Conversion failed, attempting auto-fix...", "error");
@@ -805,11 +848,13 @@ class FFmpegHandler implements FormatHandler {
         ? new NothingToConvertError(`${message} Nothing lies between the start and the end.`)
         : new Error(message);
     }
-    if (!fileData || (fileData instanceof Uint8Array && fileData.length === 0)) {
+    if (large ? !blob?.size : !fileData?.length) {
       ctx?.log("FFmpeg failed to produce output file", "error");
       throw "FFmpeg failed to produce output file";
     }
-    if (!(fileData instanceof Uint8Array)) {
+    if (fileData === undefined) {
+      bytes = new Uint8Array(0);
+    } else if (!(fileData instanceof Uint8Array)) {
       bytes = encode(fileData);
     } else {
       bytes = ownedBytes(fileData);
@@ -818,9 +863,9 @@ class FFmpegHandler implements FormatHandler {
     const name = changeExt(inputFiles[0].name, outputFormat.extension);
 
     ctx?.progress("Conversion complete!", 1);
-    ctx?.log(`Successfully converted to ${name} (${bytes.length} bytes)`);
+    ctx?.log(`Successfully converted to ${name} (${blob?.size ?? bytes.length} bytes)`);
 
-    return [{ bytes, name }];
+    return [{ bytes, name, blob }];
   }
 }
 

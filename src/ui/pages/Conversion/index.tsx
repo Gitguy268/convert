@@ -608,9 +608,7 @@ export default function Conversion() {
             onResume={handleConvert}
             onDiscard={handleDiscard}
           >
-            {run.reports.length > 0 && (
-              <AudioReport summaries={run.reports} />
-            )}
+            {run.reports.length > 0 && <AudioReport summaries={run.reports} />}
             {/* a report says it all, unless something failed beside it */}
             {(!run.reports.length || run.title || runState === "error") &&
               run.summary.map((line) => <p key={line}>{line}</p>)}

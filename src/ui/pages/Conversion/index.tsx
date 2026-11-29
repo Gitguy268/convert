@@ -78,6 +78,7 @@ import AudioReport, { readSummaries } from "src/ui/components/AudioReport";
 import type { AudioSummary } from "src/handlers/audioCheck";
 import { ConversionInProgress, CurrentPage, Pages } from "src/ui/AppState";
 import { ProgressStore, ROUTE_FAILED } from "src/ui/ProgressStore";
+import { fileSize, MEMORY_LIMIT, streamFrom } from "src/common/largeFiles";
 import StyledButton, { ButtonVariant } from "src/ui/components/StyledButton";
 import SettingsPanel from "src/ui/components/Conversion/SettingsPanel";
 import {
@@ -114,15 +115,20 @@ const NO_RESULT: RunResult = {
   editable: [],
 };
 
-async function readBytes(file: File) {
-  try {
-    return new Uint8Array(await file.arrayBuffer());
-  } catch (e) {
-    // a browser can't hold that much in one buffer, and says so only vaguely
-    if (file.size >= 2 ** 31) throw new Error(`${file.name} is too large.`, { cause: e });
-    throw e;
-  }
-}
+const readFiles = (files: File[]): Promise<FileData[]> =>
+  Promise.all(
+    files.map(async (file) => ({
+      name: file.name,
+      bytes: new Uint8Array(await file.arrayBuffer()),
+    })),
+  );
+
+/** The files as they are, to be read piece by piece (src/common/largeFiles.ts). */
+const asBlobs = (files: File[]): FileData[] =>
+  files.map((file) => ({ name: file.name, bytes: new Uint8Array(0), blob: file }));
+
+const TOO_LARGE =
+  "files of 2 GB and more can only go between audio and video formats that FFmpeg or mediabunny handle";
 
 const NO_TARGET: Target = { from: null, to: null };
 
@@ -220,7 +226,7 @@ function getConversionOptions(): ConversionOptionsMap {
 }
 
 function totalSize(files: FileData[]) {
-  return files.reduce((sum, file) => sum + file.bytes.length, 0);
+  return files.reduce((sum, file) => sum + fileSize(file), 0);
 }
 
 function removeFile(key: string) {
@@ -397,15 +403,14 @@ export default function Conversion() {
         const [fromFormat, fromHandler] = group.from;
         const [toFormat, toHandler] = group.to;
         const label = `${fromFormat.format.toUpperCase()} → ${toFormat.format.toUpperCase()}`;
-        const inputs: FileData[] = [];
-        for (const { file } of group.items) {
-          inputs.push({ name: file.name, bytes: await readBytes(file) });
-        }
-        const inputSize = totalSize(inputs);
+        const files = group.items.map(({ file }) => file);
+        const inputSize = files.reduce((sum, file) => sum + file.size, 0);
+        const large = files.some((file) => file.size >= streamFrom());
+        const fits = files.every((file) => file.size < MEMORY_LIMIT);
 
         const compress = sameFormat(fromFormat, toFormat);
         if (compress && !compressorsFor(toFormat, window.handlerDefs).length) {
-          outputs.push(...inputs);
+          outputs.push(...(large ? asBlobs(files) : await readFiles(files)));
           outputMime = toFormat.mime;
           summary.push(`${label}: already in this format, returned as is.`);
           continue;
@@ -417,12 +422,21 @@ export default function Conversion() {
         const defaults = compress ? applicableSettings(groupSpecs, COMPRESS_DEFAULTS) : {};
         const groupSettings = tidyEdits({ ...defaults, ...chosen }, chosen);
         const logStart = ProgressStore.logs.value.length;
-        const output = await window.tryConvertByTraversing(
-          inputs,
-          { handler: fromHandler, format: fromFormat },
-          { handler: toHandler, format: toFormat },
-          { abort: abortController.signal, settings: groupSettings },
-        );
+        const convert = (inputs: FileData[]) =>
+          window.tryConvertByTraversing(
+            inputs,
+            { handler: fromHandler, format: fromFormat },
+            { handler: toHandler, format: toFormat },
+            { abort: abortController.signal, settings: groupSettings },
+          );
+        // a large file is streamed if a handler can; else read whole, if it fits in memory
+        let output = large ? await convert(asBlobs(files)) : null;
+        let inputs: FileData[] = [];
+        if (!output && fits) {
+          abortController.signal.throwIfAborted();
+          inputs = await readFiles(files);
+          output = await convert(inputs);
+        }
         abortController.signal.throwIfAborted();
 
         if (!output) {
@@ -434,7 +448,7 @@ export default function Conversion() {
             ?.message.slice(ROUTE_FAILED.length)
             .split("\n")[0];
           summary.push(
-            `${label}: failed, no working conversion route.` +
+            `${label}: failed, ${fits ? "no working conversion route" : TOO_LARGE}.` +
               (reason ? ` The first route gave: ${reason}` : ""),
           );
           continue;

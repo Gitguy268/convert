@@ -71,6 +71,7 @@ This is a fork of [p2r3/convert](https://github.com/p2r3/convert). The rest of t
 - **Per-conversion output settings.** The settings button in the header (upstream's settings panel) offers the options the chosen output takes. Upstream's width, height, quality, codecs, frame rate, bitrates, sample rate and channels are joined by this fork's longest side, start and end time, speed, removing metadata, watermark, PNG colours, the audio edits and the PDF settings below. Leave a field empty to use the default.
 - **Better GIFs.** GIF output from the FFmpeg handler generates its palette in a first pass and uses it in a second.
 - **Adding files to a selection that is already open.**
+- **Video and audio files over 2 GB.** A browser can't hold that much in one piece, so conversions failed. From 1 GB on, FFmpeg and mediabunny now read the file piece by piece and write the result to the browser's own storage on disk. Tried in Chrome with a 2.5 GB MP4 (cut without re-encoding, to MKV, Compress) and a 2.5 GB AVI (to WAV).
 
 <br clear="right">
 
@@ -126,6 +127,9 @@ This is a fork of [p2r3/convert](https://github.com/p2r3/convert). The rest of t
 <details>
 <summary>Limits of these additions</summary>
 
+- Files of 2 GB and more only work where FFmpeg or mediabunny get to the chosen output in one step, mostly video and audio. Documents, archives, models and the other tools hold the whole file in memory and say that it is too large. Between 1 and 2 GB they still try it the old way.
+- The results of large conversions take up disk space in the browser until the site is opened again with no other tab of it open. The browser decides how much space a site may use, and FFmpeg itself still has 2 GB of working memory, so a demanding transcode can run out.
+- Large results are saved one by one by default, and can't be saved as a tar. Firefox, Safari and the desktop app have not been tried with large files.
 - The output settings are read by six of the conversion tools (FFmpeg, mediabunny, ImageMagick, the browser canvas and the two PDF tools). When a conversion ends in another tool, the result window says the settings were not applied. That includes Compress on a PNG, which keeps the metadata and the size. The page and rotation settings are only offered where they work: for a PDF that stays a PDF, and for "PDF pages".
 - Background removal uses silueta, a U2-Net reduced to 44 MB. It works well on clear subjects and is rough on hair and fine edges. Its first use downloads about 58 MB.
 - OCR downloads about 10 MB on first use. A PDF with several pages gives one text file per page.

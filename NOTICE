@@ -107,6 +107,11 @@ this repository or its build):
     LoRA (Apache-2.0; trained on CORD v2, CC BY 4.0, NAVER CLOVA)
                                           Lucasgitguy-co/Xiaomi-OCR-0-CORD-LoRA-GGUF
   Qwen3-ASR 0.6B (Apache-2.0), GGUF by ggml-org   ggml-org/Qwen3-ASR-0.6B-GGUF
+  Unlimited-Vector (MIT): Baidu Unlimited-SVG (MIT, (c) 2026 Baidu) with a
+    chart head; encoder and decoder as ONNX by languel (MIT,
+    languel/Unlimited-SVG-WebGPU)         Lucasgitguy-co/Unlimited-Vector-ONNX
+  src/handlers/unlimitedVector/select.ts ports the chart readout of
+  Unlimited-Vector's modeling_unlimited_vector.py (MIT) to TypeScript.
 
 zip.js (BSD-3-Clause), Gildas Lormeau   https://github.com/gildas-lormeau/zip.js
   Bundling several outputs in one zip, with optional AES encryption.

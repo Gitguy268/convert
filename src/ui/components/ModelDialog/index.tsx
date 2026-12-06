@@ -9,6 +9,7 @@ import {
   modelPage,
   modelSize,
   modelState,
+  takesOwnFiles,
   useOwnFiles,
   type ModelId,
   type Progress,
@@ -92,17 +93,21 @@ function ModelDialog({ id, onDone }: { id: ModelId; onDone: (ready: boolean) => 
             <button type="button" className="model-dialog-primary" onClick={download}>
               Download {formatFileSize(modelSize(id))}
             </button>
-            <button type="button" onClick={() => picker.current?.click()}>
-              Use files from my disk
-            </button>
+            {takesOwnFiles(id) && (
+              <button type="button" onClick={() => picker.current?.click()}>
+                Use files from my disk
+              </button>
+            )}
             <button type="button" onClick={() => onDone(false)}>
               Cancel
             </button>
           </div>
-          <p className="model-dialog-note">
-            Your own files: pick the GGUF model and its mmproj projector together
-            {model.files.some((f) => f.role === "lora") ? " (and the LoRA, if you have it)" : ""}.
-          </p>
+          {takesOwnFiles(id) && (
+            <p className="model-dialog-note">
+              Your own files: pick the GGUF model and its mmproj projector together
+              {model.files.some((f) => f.role === "lora") ? " (and the LoRA, if you have it)" : ""}.
+            </p>
+          )}
           <input ref={picker} type="file" accept=".gguf" multiple hidden onChange={pickFiles} />
         </>
       )}

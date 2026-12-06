@@ -20,10 +20,10 @@ import {
  * Picture to editable SVG with Unlimited-Vector (Lucasgitguy-co/Unlimited-Vector): Baidu's
  * Unlimited-SVG redraws the picture as SVG code, and on square pictures a small chart head
  * proposes clean bar and line charts and keeps one if it matches better. Runs on WebGPU; the
- * page downloads the 3.4 GB model once, after asking (src/ui/components/ModelDialog).
+ * page downloads the 3.3 GB model once, after asking (src/ui/components/ModelDialog).
  */
 
-// its own format, so only picking it starts a 3.4 GB model, never a plain PNG → SVG route
+// its own format, so only picking it starts a 3.3 GB model, never a plain PNG → SVG route
 export const UNLIMITED_VECTOR_SVG = new FormatDefinition(
   "SVG redrawn by AI (Unlimited-Vector, local)",
   "svg-unlimited-vector",

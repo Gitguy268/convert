@@ -11,7 +11,8 @@ import { join } from "node:path";
  *
  * Gated, because the models are 0.75 to 1.8 GB: set MODEL_E2E=1 and MODEL_DIR to a folder
  * with the GGUF files of src/localModels/models.json, and MEDIA_DIR to one with receipt.jpg
- * (xiaomi-research/Xiaomi-OCR-0's example), jfk.wav (whisper.cpp's sample) and flowchart.png.
+ * (xiaomi-research/Xiaomi-OCR-0's example), jfk.wav (whisper.cpp's sample), flowchart.png and
+ * chart.png (a square bar chart, e.g. chart-60000 of Unlimited-Vector's confirmation set).
  * The files are served by the preview server instead of Hugging Face, but go through the same
  * download, the same check of every 64 MiB and the same OPFS store. Needs WebGPU, so it runs
  * Chromium with --enable-unsafe-webgpu --use-angle=metal (macOS).
@@ -198,4 +199,16 @@ run(
     expect(popup).toContain("in the editor");
   },
   20 * 60_000,
+);
+
+run(
+  "Redraw as SVG gives a self-contained SVG, and a simple chart comes out as the chart head's chart",
+  async () => {
+    const { text } = await useTool("chart.png", "Redraw as SVG (AI)", /chart\.svg$/);
+    console.log(text.slice(0, 600));
+    expect(text).toMatch(/^<svg\b[\s\S]*<\/svg\s*>$/);
+    expect(text).not.toMatch(/<(image|script|foreignObject)\b/i);
+    expect(text).toContain('viewBox="0 0 128 128"');
+  },
+  30 * 60_000,
 );

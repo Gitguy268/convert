@@ -167,6 +167,7 @@ test("toolsFor offers the tools that fit the input", () => {
     "upscaled-photo",
     "upscaled-drawing",
     ...pictureTools,
+    "svg-unlimited-vector",
     "age",
   ]);
   expect(toolsFor(pdf, 1, true)).toEqual(["ocr", "pdf-pages", "pdf-redacted", "pdf-signed", "age"]);

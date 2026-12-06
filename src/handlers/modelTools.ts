@@ -55,6 +55,7 @@ export const MODEL_FOR_FORMAT: Record<string, ModelId> = {
   "receipt-json": "receipt",
   "transcript-srt": "speech",
   "transcript-vtt": "speech",
+  "svg-unlimited-vector": "unlimitedVector",
 };
 
 const PICTURES = [

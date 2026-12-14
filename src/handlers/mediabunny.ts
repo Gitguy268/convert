@@ -3,6 +3,7 @@ import { Category } from "src/Formats.ts";
 import type { ConvertContext } from "src/ui/ProgressStore.ts";
 import normalizeMimeType from "src/normalizeMimeType.ts";
 import * as mb from "mediabunny";
+import { createOutputFile } from "src/common/largeFiles.ts";
 import { changeExt } from "src/common/index.ts";
 import { NothingToConvertError } from "src/errors.ts";
 import type { FormatOptions } from "src/Settings.ts";
@@ -43,6 +44,7 @@ class mediabunnyHandler implements FormatHandler {
   public readonly name = "mediabunny";
   public supportedFormats: FileFormat[] = [];
   public ready = false;
+  public streams = true;
   public abortable = true;
 
   async init() {
@@ -143,16 +145,23 @@ class mediabunnyHandler implements FormatHandler {
 
     for (const [i, inputFile] of inputFiles.entries()) {
       ctx?.log(`Processing ${inputFile.name}...`);
-      const source = new mb.BufferSource(inputFile.bytes);
+      // a large file is read as needed, and the result written to disk as it comes
+      const source = inputFile.blob
+        ? new mb.BlobSource(inputFile.blob)
+        : new mb.BufferSource(inputFile.bytes);
       const input = new mb.Input({
         formats: [mbInputFormat],
         source,
       });
+      const disk = inputFile.blob ? await createOutputFile() : undefined;
       try {
-        const output = new mb.Output({
-          format: mbOutputFormat,
-          target: new mb.BufferTarget(),
-        });
+        const target = disk
+          ? new mb.StreamTarget(
+              new WritableStream({ write: ({ data, position }) => disk.write(data, position) }),
+              { chunked: true },
+            )
+          : new mb.BufferTarget();
+        const output = new mb.Output({ format: mbOutputFormat, target });
         const { maxSize, start, end, stripMetadata } = options;
         // a start past the end gives a file without a single packet, which is no result
         if (start !== undefined && start >= (await input.computeDuration()))
@@ -218,14 +227,20 @@ class mediabunnyHandler implements FormatHandler {
           await ctx?.checkpoint();
         }
 
-        if (conversion.state !== "done" || !output.target.buffer)
+        const buffer = target instanceof mb.BufferTarget ? target.buffer : null;
+        if (conversion.state !== "done" || !(disk || buffer))
           throw new Error("conversion isnt done after completing");
 
         const name = changeExt(inputFile.name, outputFormat.extension);
 
-        outputFiles.push({ name, bytes: new Uint8Array(output.target.buffer) });
+        outputFiles.push({
+          name,
+          bytes: buffer ? new Uint8Array(buffer) : new Uint8Array(0),
+          blob: await disk?.finish(),
+        });
       } finally {
         input.dispose();
+        await disk?.discard();
       }
     }
 

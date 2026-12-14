@@ -10,6 +10,7 @@ import { SpecialFormats } from "./Formats";
 import { createPortProgressStore, createRemoteContext } from "./ui/ProgressStore";
 import { getHandler } from "./handlers/index.js";
 import { sanitizeOptions } from "./Settings";
+import { fileSize } from "./common/largeFiles";
 
 if (!("window" in globalThis)) {
   Object.defineProperty(globalThis, "window", {
@@ -117,7 +118,7 @@ export class Converter {
       }
 
       ctx.log(`Step ${currentStep}/${totalSteps} complete`);
-      if (outputFiles.some((c) => !c.bytes.length)) throw "Output is empty.";
+      if (outputFiles.some((c) => !fileSize(c))) throw "Output is empty.";
       if (inputFiles.length !== 0 && outputFiles.length === 0)
         throw new Error("No files produced.");
 

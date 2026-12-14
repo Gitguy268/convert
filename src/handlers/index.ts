@@ -125,6 +125,7 @@ const HANDLERS = {
   halftone: { import: "halftoneHandler", from: "./imageTools.ts" },
   asciiHtml: { import: "asciiHtmlHandler", from: "./imageTools.ts" },
   depth: {},
+  unlimitedVector: {},
   metadata: {},
   mermaid: {},
   jsonToTs: {},

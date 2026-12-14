@@ -217,6 +217,7 @@ function mediaToolsFor(from: FileFormat, sameTypeCount: number, hasWebGpu: boole
       ...(clean ? [clean] : []),
       ...(clean ? ["looks"] : []),
       ...(clean ? ["mesh-3d-glb", "mesh-3d-stl", "mermaid-from-image", "receipt-csv"] : []),
+      ...(clean && hasWebGpu ? ["svg-unlimited-vector"] : []),
       ...(sameTypeCount > 1 ? ["collage", "pdf-from-images"] : []),
     ];
   }

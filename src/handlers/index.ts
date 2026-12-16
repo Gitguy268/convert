@@ -126,6 +126,7 @@ const HANDLERS = {
   asciiHtml: { import: "asciiHtmlHandler", from: "./imageTools.ts" },
   depth: {},
   unlimitedVector: {},
+  unlimitedVectorText: {},
   metadata: {},
   mermaid: {},
   jsonToTs: {},

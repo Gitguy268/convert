@@ -5,6 +5,11 @@ All notable changes to this project are recorded here. The format follows
 
 ## [Unreleased]
 
+### Text to SVG (2026-12-16)
+
+- Added a plain text to editable SVG tool in `src/handlers/unlimitedVectorText.ts`, registered in `src/handlers/index.ts`. Its local vocabulary is in `src/handlers/unlimitedVector/text.json`.
+- Added examples to the README, source credits to NOTICE and tests in `test/handlers/unlimitedVectorText.test.ts`.
+
 ### Files over 2 GB (2026-11-29)
 
 - From 1 GiB on, a file is passed on as a `Blob` instead of being read into memory (`src/common/largeFiles.ts`, `FileData.blob`). Only handlers marked `streams` get one, in a single step (`convertStreaming` in `src/main.ts`).

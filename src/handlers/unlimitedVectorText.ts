@@ -72,6 +72,7 @@ export async function drawText(prompt: string) {
           ? icon.fill
           : icon.line;
     body = (variant ?? icon.line).slice(open.length, -6);
+    if (palette.length > 1) body = body.replaceAll("#2454d8", "#172033");
     const rest = words
       .filter((w) => !name.split("-").includes(w))
       .map((w) => (Object.hasOwn(data.aliases, w) ? data.aliases[w] : w));

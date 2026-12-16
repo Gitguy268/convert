@@ -23,3 +23,10 @@ test("wordmarks stay text and oversized or empty prompts fail", async () => {
   for (const s of ["", "   ", "x".repeat(513), "\u0000"])
     await expect(drawText(s)).rejects.toThrow();
 });
+
+test("the two requested colors replace both palette defaults", async () => {
+  const svg = await drawText("red and teal lamp");
+  expect(svg).toContain("#dc3434");
+  expect(svg).toContain("#00857e");
+  expect(svg).not.toContain("#2454d8");
+});

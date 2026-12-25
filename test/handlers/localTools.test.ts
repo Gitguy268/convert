@@ -1,3 +1,4 @@
+/* oxlint-disable typescript/no-unsafe-type-assertion -- test doubles and DOM lookups */
 import { expect, test } from "bun:test";
 import {
   describeFound,
@@ -414,7 +415,8 @@ const ageCtx = (passphrase?: string) =>
     options: { passphrase },
     progress() {},
     log() {},
-    throwIfAborted() {},
+    aborted: async () => false,
+    async checkpoint() {},
     signal: new AbortController().signal,
   }) as never;
 

@@ -361,7 +361,7 @@ export class compressPdfHandler implements FormatHandler {
     const settings = ctx?.options ?? {};
     const outputs: FileData[] = [];
     for (const file of inputFiles) {
-      ctx?.throwIfAborted();
+      await ctx?.checkpoint();
       let doc = openEdited(file, settings);
       if (settings.redact) {
         const count = redact(doc, settings.redact);
@@ -469,7 +469,7 @@ export class splitPdfHandler implements FormatHandler {
   ): Promise<FileData[]> {
     const outputFiles: FileData[] = [];
     for (const file of inputFiles) {
-      ctx?.throwIfAborted();
+      await ctx?.checkpoint();
       const { pages, rotate, password } = ctx?.options ?? {};
       const source = openEdited(file, { rotate, password });
       const count = source.countPages();
@@ -516,7 +516,7 @@ export class imagesToPdfHandler implements FormatHandler {
   ): Promise<FileData[]> {
     const doc = new PDFDocument();
     for (const file of inputFiles) {
-      ctx?.throwIfAborted();
+      await ctx?.checkpoint();
       // mupdf keeps a JPEG as it is, without decoding and encoding it again
       const image = new Image(file.bytes);
       // a point is 1/72 inch, and an image without a resolution counts as 96 dpi

@@ -65,10 +65,10 @@ class depthHandler implements FormatHandler {
     const outputFiles: FileData[] = [];
 
     for (const [i, file] of inputFiles.entries()) {
-      ctx?.throwIfAborted();
+      await ctx?.checkpoint();
       ctx?.progress(`Measuring depth in ${file.name}...`, i / inputFiles.length);
 
-      const image = await createImageBitmap(new Blob([file.bytes as BlobPart]));
+      const image = await createImageBitmap(new Blob([file.bytes]));
       const [w, h] = modelSize(image.width, image.height);
       const small = createCanvas(w, h);
       small.ctx.imageSmoothingQuality = "high";
@@ -86,6 +86,7 @@ class depthHandler implements FormatHandler {
         [session.inputNames[0]]: new ort.Tensor("float32", input, [1, 3, h, w]),
       });
       // relative inverse depth: larger is nearer, on no particular scale
+      // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the model's output is float32
       const depth = result[session.outputNames[0]].data as Float32Array;
 
       let min = Infinity;

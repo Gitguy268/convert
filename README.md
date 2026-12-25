@@ -77,7 +77,7 @@ This is a fork of [p2r3/convert](https://github.com/p2r3/convert). The rest of t
 <img src="docs/multi-file.png" alt="Four files of three types in the file bar, each labelled with its own output: a JPG to JPEG, one PNG to OCR, another PNG to NOBG and an SVG to SVG" width="860">
 
 - **A different output for every file.** Files of different types can be added together. Click a file in the bar to choose its output. A choice applies to all files of that type unless you untick "All files".
-- **One download.** Several outputs arrive as one zip, built with [zip.js](https://github.com/gildas-lormeau/zip.js). A zip password in the settings panel encrypts it with AES-256.
+- **One download.** Results are saved from the result window. Several outputs go into one zip by default, built with [zip.js](https://github.com/gildas-lormeau/zip.js). A zip password in the settings panel encrypts it with AES-256.
 - **Compress.** Converts a file to its own format and makes it smaller: JPEG, WebP and AVIF are re-encoded, PNG is optimised without changing a pixel (with OxiPNG, the codec of [Squoosh](https://github.com/GoogleChromeLabs/squoosh)), PDF is recompressed and its photos re-encoded, video and audio are transcoded, and SVG, HTML, CSS, JavaScript and JSON are minified. If the result is not smaller, you get the original back.
 - **Four new outputs.** "Recognised text (OCR)" reads English and Dutch text from images and PDF pages, "PNG with background removed" cuts out the subject of an image, "Merged PDF" joins the selected PDFs in the order of the file bar, and "PDF pages" writes every page as a PDF of its own.
 - **PDF pages and rotation.** With a PDF as input and PDF as output, Settings has "Pages to keep" (such as `2-5,8`, in the order you write them) and "Rotate pages". Bookmarks and form fields are kept. The tools follow those of [Stirling-PDF](https://github.com/Stirling-Tools/Stirling-PDF) and run on mupdf.
@@ -93,7 +93,7 @@ This is a fork of [p2r3/convert](https://github.com/p2r3/convert). The rest of t
 
 <img src="docs/audio-check.png" alt="The result of Check audio on an MP3: a spectrogram with a dashed line where the content stops at 15.5 kHz, the verdict No problems found, two findings, and loudness −17.5 LUFS, true peak −5.6 dBTP, loudness range 0.0 LU and 0 clipped samples" width="350" align="right">
 
-- **Check audio.** A tool for music files that runs audiocheck (my audio checker, not published yet): it finds lossy files sold as lossless, fake hi-res, clipping and damage, and measures loudness and true peak (EBU R128). The result dialog shows the spectrogram with the frequency where the content stops, the verdict and the numbers; "Save report" downloads it as an HTML page that works offline.
+- **Check audio.** A tool for music files that runs audiocheck (my audio checker, not published yet): it finds lossy files sold as lossless, fake hi-res, clipping and damage, and measures loudness and true peak (EBU R128). The result window shows the spectrogram with the frequency where the content stops, the verdict and the numbers; saving it there gives an HTML page that works offline.
 - **Audio edits.** For audio output, Settings can even out loudness to −14 LUFS, fade in and out, mix down to mono, play backwards, cut silence at the start and end, and change the speed without changing the pitch. The ideas come from [AudioMass](https://github.com/pkalogiros/AudioMass) and [audiosaw](https://github.com/andrewnakas/audiosaw); FFmpeg's filters do the work.
 - **More for PDFs.** For a PDF that stays a PDF, Settings can open a protected file with its password (the result has none), protect the result with a password (AES-256), number the pages and print a watermark across them. "Combine into one PDF" puts two or more pictures on pages of their own size. The list of tools follows [PDFCraft](https://github.com/PDFCraftTool/pdfcraft) and [pdfToPng](https://github.com/Durgeshwar-AI/pdfToPng).
 - **Smaller PNGs.** A "Colours" setting turns a PNG into a palette image of 2 to 256 colours with dithering and then optimises it with OxiPNG, the chain of [limitPNG](https://github.com/nullice/limitPNG). Compress shows the size before and after, and keeps the original when it is smaller.
@@ -126,7 +126,7 @@ This is a fork of [p2r3/convert](https://github.com/p2r3/convert). The rest of t
 <details>
 <summary>Limits of these additions</summary>
 
-- The output settings are read by six of the conversion tools (FFmpeg, mediabunny, ImageMagick, the browser canvas and the two PDF tools). When a conversion ends in another tool, the result popup says the settings were not applied. That includes Compress on a PNG, which keeps the metadata and the size. The page and rotation settings are only offered where they work: for a PDF that stays a PDF, and for "PDF pages".
+- The output settings are read by six of the conversion tools (FFmpeg, mediabunny, ImageMagick, the browser canvas and the two PDF tools). When a conversion ends in another tool, the result window says the settings were not applied. That includes Compress on a PNG, which keeps the metadata and the size. The page and rotation settings are only offered where they work: for a PDF that stays a PDF, and for "PDF pages".
 - Background removal uses silueta, a U2-Net reduced to 44 MB. It works well on clear subjects and is rough on hair and fine edges. Its first use downloads about 58 MB.
 - OCR downloads about 10 MB on first use. A PDF with several pages gives one text file per page.
 - Windows Explorer and macOS Archive Utility cannot open AES-encrypted zips; 7-Zip and Keka can.
@@ -338,7 +338,7 @@ class dummyHandler implements FormatHandler {
 export default dummyHandler;
 ```
 
-After that, make sure to add add `dummy: []` into the HANDLERS array in [src/handlers/index.ts](src/handlers/index.ts) so it can be used in conversions.
+After that, make sure to add `dummy: {}` into the HANDLERS object in [src/handlers/index.ts](src/handlers/index.ts) so it can be used in conversions.
 
 For more details on how all of these components work, refer to the doc comments in [src/FormatHandler.ts](src/FormatHandler.ts). You can also take a look at existing handlers to get a more practical example.
 
@@ -346,7 +346,6 @@ There are a few additional things that I want to point out in particular:
 
 - Pay attention to the naming system. If your tool is called `dummy`, then the class should be called `dummyHandler`, and the file should be called `dummy.ts`.
 - The handler is responsible for setting the output file's name. This is done to allow for flexibility in rare cases where the _full_ file name matters. Of course, in most cases, you'll only have to swap the file extension.
-- The handler is also responsible for ensuring that any FileData or byte buffer objects that enter the handler _do not get mutated_. If necessary, clone the buffer by wrapping it in `new Uint8Array()`.
 - When handling MIME types, run them through [normalizeMimeType](src/normalizeMimeType.ts) first. One file can have multiple valid MIME types, which isn't great when you're trying to match them algorithmically.
 - Your handler may run in a web worker, so make sure that you do not use any incompatible Web APIs. `HTMLCanvasElement` -> `OffscreenCanvas` (`toBlob()` -> `convertToBlob()`), `new Image()` -> `createImageBitmap()`, avoid web audio and DOM APIs where possible. `offload` is last resort.
 - When implementing/suggesting a new file format, please treat the file as the media that it represents, not the data that it contains. For example, if you were making an SVG handler, you should treat the file as an _image_, not as XML. In other words, avoid ["waterfalls"](docs/design/WATERFALLS.md), as they're not semantically meaningful.

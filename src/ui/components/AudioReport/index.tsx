@@ -14,6 +14,7 @@ export function readSummaries(outputs: FileData[]): AudioSummary[] {
   const tag = /<script type="application\/json" id="audio-check">(.*?)<\/script>/s;
   return outputs.flatMap((file) => {
     const json = tag.exec(decode(file.bytes))?.[1];
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- written by this site's own handler
     return json ? (JSON.parse(json) as AudioSummary[]) : [];
   });
 }
@@ -37,7 +38,7 @@ function Spectrogram({ summary }: { summary: AudioSummary }) {
         <div
           className="audio-report-cutoff"
           aria-hidden="true"
-          style={{ bottom: `${(cutoffHz! / nyquist) * 100}%` }}
+          style={{ bottom: `${(cutoffHz / nyquist) * 100}%` }}
         >
           <span>{cutoff}</span>
         </div>
@@ -89,14 +90,8 @@ function FileReport({ summary }: { summary: AudioSummary }) {
   );
 }
 
-interface AudioReportProps {
-  summaries: AudioSummary[];
-  /** Downloads the report pages. */
-  onSave: () => void;
-}
-
-/** What "Check audio" found, shown in the result dialog instead of downloading at once. */
-export default function AudioReport({ summaries, onSave }: AudioReportProps) {
+/** What "Check audio" found, shown in the result window; saving it is that window's button. */
+export default function AudioReport({ summaries }: { summaries: AudioSummary[] }) {
   return (
     <div className="audio-report">
       <div className="audio-report-files">
@@ -104,9 +99,6 @@ export default function AudioReport({ summaries, onSave }: AudioReportProps) {
           <FileReport key={summary.name} summary={summary} />
         ))}
       </div>
-      <button type="button" className="audio-report-save" onClick={onSave}>
-        {summaries.length > 1 ? "Save reports" : "Save report"}
-      </button>
     </div>
   );
 }

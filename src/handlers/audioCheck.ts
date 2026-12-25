@@ -150,9 +150,9 @@ class audioCheckHandler implements FormatHandler {
 
     const outputFiles: FileData[] = [];
     for (const [i, file] of inputFiles.entries()) {
-      ctx?.throwIfAborted();
+      await ctx?.checkpoint();
       ctx?.progress(`Checking ${file.name}...`, i / inputFiles.length);
-      const report = await checkFile(new File([file.bytes as BlobPart], file.name));
+      const report = await checkFile(new File([file.bytes], file.name));
       const summary: AudioSummary = {
         name: report.name,
         format: report.format,

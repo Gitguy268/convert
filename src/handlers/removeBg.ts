@@ -59,10 +59,10 @@ class removeBgHandler implements FormatHandler {
     const outputFiles: FileData[] = [];
 
     for (const [i, file] of inputFiles.entries()) {
-      ctx?.throwIfAborted();
+      await ctx?.checkpoint();
       ctx?.progress(`Removing background from ${file.name}...`, i / inputFiles.length);
 
-      const image = await createImageBitmap(new Blob([file.bytes as BlobPart]));
+      const image = await createImageBitmap(new Blob([file.bytes]));
       small.ctx.clearRect(0, 0, SIZE, SIZE);
       small.ctx.drawImage(image, 0, 0, SIZE, SIZE);
       const pixels = small.ctx.getImageData(0, 0, SIZE, SIZE);
@@ -83,6 +83,7 @@ class removeBgHandler implements FormatHandler {
         [session.inputNames[0]]: new ort.Tensor("float32", input, [1, 3, SIZE, SIZE]),
       });
       // the first output is the fused, most accurate saliency map
+      // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the model's output is float32
       const saliency = result[session.outputNames[0]].data as Float32Array;
 
       let min = Infinity;

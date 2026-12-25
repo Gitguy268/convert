@@ -25,6 +25,7 @@ function shapeOf(value: unknown): Shape {
       count: 1,
     };
   } else if (typeof value === "string" || typeof value === "number" || typeof value === "boolean")
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the other kinds of value were handled above
     shape.primitives.add(typeof value as "string" | "number" | "boolean");
   return shape;
 }

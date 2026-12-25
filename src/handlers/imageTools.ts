@@ -3,7 +3,7 @@ import { FormatDefinition } from "../FormatHandler.ts";
 import Formats, { Category } from "src/Formats.ts";
 import type { ConvertContext } from "src/ui/ProgressStore.ts";
 import { canvasToBlob, createCanvas } from "src/common/canvas.ts";
-import { changeExt, encode, stripExt } from "src/common/index.ts";
+import { changeExt, encode, stripExt, ownedBytes } from "src/common/index.ts";
 import { imageToText, rgbaToGrayscale } from "built/image-to-txt/src/convert.ts";
 import { halftone, type Pixels } from "./halftone/engine.ts";
 import JSZip from "jszip";
@@ -50,7 +50,7 @@ const PICTURES = [
 ];
 
 async function decode(file: FileData) {
-  return createImageBitmap(new Blob([file.bytes as BlobPart]));
+  return createImageBitmap(new Blob([file.bytes]));
 }
 
 /** Draws `image` as large as fits in the box, centred, keeping its aspect ratio. */
@@ -151,7 +151,7 @@ export class faviconHandler implements FormatHandler {
   ): Promise<FileData[]> {
     const outputFiles: FileData[] = [];
     for (const [i, file] of inputFiles.entries()) {
-      ctx?.throwIfAborted();
+      await ctx?.checkpoint();
       ctx?.progress(`Drawing icons of ${file.name}...`, i / inputFiles.length);
       const image = await decode(file);
       // a picture that isn't square sits in the middle, on transparency
@@ -167,7 +167,7 @@ export class faviconHandler implements FormatHandler {
       for (const [path, content] of Object.entries(files)) zip.file(path, content);
       outputFiles.push({
         name: changeExt(file.name, "zip", "-favicon"),
-        bytes: await zip.generateAsync({ type: "uint8array" }),
+        bytes: ownedBytes(await zip.generateAsync({ type: "uint8array" })),
       });
     }
     return outputFiles;
@@ -436,11 +436,11 @@ export class frameHandler implements FormatHandler {
     _outputFormat: FileFormat,
     ctx?: ConvertContext,
   ): Promise<FileData[]> {
-    const style = (ctx?.options.frameStyle as string | undefined) ?? "card";
-    const colours = FRAME_BACKGROUNDS[(ctx?.options.background as string | undefined) ?? "sky"];
+    const style = ctx?.options.frameStyle ?? "card";
+    const colours = FRAME_BACKGROUNDS[ctx?.options.background ?? "sky"];
     const outputFiles: FileData[] = [];
     for (const [i, file] of inputFiles.entries()) {
-      ctx?.throwIfAborted();
+      await ctx?.checkpoint();
       ctx?.progress(`Framing ${file.name}...`, i / inputFiles.length);
       const image = await decode(file);
       const { width: w, height: h } = image;
@@ -456,7 +456,7 @@ export class frameHandler implements FormatHandler {
         c.fillStyle = gradient;
         c.fillRect(0, 0, canvas.width, canvas.height);
       }
-      const title = (ctx?.options.frameTitle as string | undefined) ?? stripExt(file.name);
+      const title = ctx?.options.frameTitle ?? stripExt(file.name);
 
       if (style === "Win98 window") {
         c.save();
@@ -520,7 +520,7 @@ export class halftoneHandler implements FormatHandler {
   ): Promise<FileData[]> {
     const outputFiles: FileData[] = [];
     for (const [i, file] of inputFiles.entries()) {
-      ctx?.throwIfAborted();
+      await ctx?.checkpoint();
       ctx?.progress(`Printing ${file.name}...`, i / inputFiles.length);
       const image = await decode(file);
       const scale = Math.min(1, HALFTONE_MAX / Math.max(image.width, image.height));
@@ -587,7 +587,7 @@ export function asciiHtml(pixels: Pixels, columns = ASCII_COLUMNS): string {
   for (const [row, line] of text.split("\n").slice(0, -1).entries()) {
     let run = "";
     let runColor = "";
-    for (const [column, char] of [...line].entries()) {
+    for (const [column, char] of Array.from(line).entries()) {
       // the average colour of the cell, in 4 bits a channel so that neighbours share a span
       let [r, g, b, n] = [0, 0, 0, 0];
       for (let y = row * cellHeight; y < Math.min(height, (row + 1) * cellHeight); y++) {
@@ -638,7 +638,7 @@ export class asciiHtmlHandler implements FormatHandler {
   ): Promise<FileData[]> {
     const outputFiles: FileData[] = [];
     for (const [i, file] of inputFiles.entries()) {
-      ctx?.throwIfAborted();
+      await ctx?.checkpoint();
       ctx?.progress(`Writing ${file.name} in characters...`, i / inputFiles.length);
       const image = await decode(file);
       const { width, height } = image;

@@ -2,7 +2,7 @@ import type { FileData, FileFormat, FormatHandler } from "../FormatHandler.ts";
 import { FormatDefinition } from "../FormatHandler.ts";
 import Formats, { Category } from "src/Formats.ts";
 import type { ConvertContext } from "src/ui/ProgressStore.ts";
-import { changeExt, encode, stripExt } from "src/common/index.ts";
+import { changeExt, encode, stripExt, ownedBytes } from "src/common/index.ts";
 import { escapeHtml } from "src/common/markdown.ts";
 import { unzlibSync } from "fflate";
 
@@ -214,6 +214,7 @@ async function loadHarfbuzz(): Promise<HbExports> {
   harfbuzz ??= (async () => {
     const { default: url } = await import("harfbuzzjs/dist/harfbuzz-subset.wasm?url");
     const { instance } = await WebAssembly.instantiateStreaming(fetch(url), {});
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the library's types are looser than what it gives
     return instance.exports as unknown as HbExports;
   })();
   harfbuzz.catch(() => (harfbuzz = undefined));
@@ -238,11 +239,10 @@ export interface FontInfo {
 /** What a font says about itself, with opentype.js. */
 export async function fontInfo(sfnt: Uint8Array): Promise<FontInfo> {
   const { parse } = await import("opentype.js");
-  const font = parse(
-    sfnt.buffer.slice(sfnt.byteOffset, sfnt.byteOffset + sfnt.byteLength) as ArrayBuffer,
-  );
+  const font = parse(sfnt.buffer.slice(sfnt.byteOffset, sfnt.byteOffset + sfnt.byteLength));
   // opentype.js 2 keeps the names per platform; older files may only have one of them
   type Names = Record<string, { en?: string } | undefined>;
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the library's types are looser than what it gives
   const all = font.names as unknown as Names & { macintosh?: Names; windows?: Names };
   const names: Names = { ...all.macintosh, ...all.windows, ...all };
   const codepoints = new Set<number>();
@@ -431,21 +431,24 @@ class fontLabHandler implements FormatHandler {
     }
 
     const hb = await loadHarfbuzz();
-    const codepoints = codepointsFor(ctx?.options.subsetText as string | undefined);
+    const codepoints = codepointsFor(ctx?.options.subsetText);
     const outputs: FileData[] = [];
     for (const [i, file] of inputFiles.entries()) {
-      ctx?.throwIfAborted();
+      await ctx?.checkpoint();
       ctx?.progress(`Subsetting ${file.name}...`, i / inputFiles.length);
       const subset = subsetFont(hb, await sfntOf(file.bytes), codepoints);
       if (outputFormat.format === "woff2-subset") {
         const { compress } = await import("woff2-encoder");
         outputs.push({
           name: changeExt(file.name, "woff2", "-subset"),
-          bytes: await compress(subset),
+          bytes: ownedBytes(await compress(subset)),
         });
       } else {
         const extension = magic(subset) === "OTTO" ? "otf" : "ttf";
-        outputs.push({ name: changeExt(file.name, extension, "-subset"), bytes: subset });
+        outputs.push({
+          name: changeExt(file.name, extension, "-subset"),
+          bytes: ownedBytes(subset),
+        });
       }
     }
     return outputs;

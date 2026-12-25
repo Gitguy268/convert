@@ -14,7 +14,7 @@ import Formats from "src/Formats.ts";
 import { InitializationError } from "src/errors.ts";
 import sfontUrl from "built/timgm6mb/TimGM6mb.sf2?url";
 import fluidsynthUrl from "js-synthesizer/externals/libfluidsynth-2.4.6.js?url";
-import { changeExt, decode, encode, stripExt } from "src/common/index.ts";
+import { changeExt, decode, encode, ownedBytes, stripExt } from "src/common/index.ts";
 import { blobToCanvas, canvasToBlob, createCanvas } from "src/common/canvas.ts";
 import { Settings } from "src/Settings.ts";
 import type { ConvertContext } from "src/ui/ProgressStore.ts";
@@ -41,11 +41,13 @@ function loadFluidSynth(): Promise<{ JSSynth: any; sfontBin: ArrayBuffer }> {
       const fluidModuleReady = new Promise<unknown>((r) => {
         fluidModuleResolve = r;
       });
-      (globalThis as any).Module = {
-        onRuntimeInitialized(this: unknown) {
-          fluidModuleResolve(this);
+      Object.assign(globalThis, {
+        Module: {
+          onRuntimeInitialized(this: unknown) {
+            fluidModuleResolve(this);
+          },
         },
-      };
+      });
 
       let fluidSrc = await fetch(fluidsynthUrl).then((r) => r.text());
       // In an ES module, "var Module" is hoisted to "undefined", shadowing globalThis.Module.
@@ -67,6 +69,7 @@ function loadFluidSynth(): Promise<{ JSSynth: any; sfontBin: ArrayBuffer }> {
       const sfontBin = await fetch(sfontUrl).then((r) => r.arrayBuffer());
       return { JSSynth, sfontBin };
     })();
+    midiInitPromise.catch(() => (midiInitPromise = null));
   }
   return midiInitPromise;
 }
@@ -145,13 +148,13 @@ export class midiCodecHandler implements FormatHandler {
           name: changeExt(inputFile.name, outputFormat.extension),
         });
       } else if (outputFormat.internal === "mid") {
-        const bytes = buildMidi(table);
+        const bytes = ownedBytes(buildMidi(table));
         outputFiles.push({ bytes, name: changeExt(inputFile.name, outputFormat.extension) });
       } else if (outputFormat.internal === "png") {
         // Render piano roll onto a PNG using the same frequency->row mapping as pngToMidi
         const { pixels, width, height } = midiToPng(table);
         const bundle = createCanvas(width, height);
-        bundle.ctx.putImageData(new ImageData(pixels as ImageDataArray, width, height), 0, 0);
+        bundle.ctx.putImageData(new ImageData(pixels, width, height), 0, 0);
         const bytes = await canvasToBlob(bundle, outputFormat.mime);
         outputFiles.push({ bytes, name: changeExt(inputFile.name, outputFormat.extension) });
       } else {
@@ -178,6 +181,7 @@ export class midiSynthHandler implements FormatHandler {
       .to(),
   ];
   public ready = false;
+  public abortable = true;
 
   #sfontBin?: ArrayBuffer;
   #JSSynth?: any;
@@ -203,37 +207,41 @@ export class midiSynthHandler implements FormatHandler {
     const outputFiles: FileData[] = [];
 
     for (const inputFile of inputFiles) {
-      const synth = new JSSynth.Synthesizer();
-      synth.init(sampleRate);
-      await synth.loadSFont(this.#sfontBin);
-
-      // slice() guarantees a clean ArrayBuffer with no byteOffset
-      const midiBin: ArrayBuffer = inputFile.bytes.slice().buffer;
-      await synth.addSMFDataToPlayer(midiBin);
-      await synth.playPlayer();
-
+      await ctx?.checkpoint();
       const left: Float32Array[] = [];
       const right: Float32Array[] = [];
 
-      // Render while player is active
-      while (synth.isPlayerPlaying()) {
-        const l = new Float32Array(BUFFER_FRAMES);
-        const r = new Float32Array(BUFFER_FRAMES);
-        synth.render([l, r]);
-        left.push(l);
-        right.push(r);
-      }
+      const synth = new JSSynth.Synthesizer();
+      try {
+        synth.init(sampleRate);
+        await synth.loadSFont(this.#sfontBin);
 
-      // Render reverb/chorus tail until voices stop (or max chunks)
-      for (let i = 0; i < TAIL_CHUNKS_MAX && synth.isPlaying(); i++) {
-        const l = new Float32Array(BUFFER_FRAMES);
-        const r = new Float32Array(BUFFER_FRAMES);
-        synth.render([l, r]);
-        left.push(l);
-        right.push(r);
-      }
+        // slice() guarantees a clean ArrayBuffer with no byteOffset
+        const midiBin: ArrayBuffer = inputFile.bytes.slice().buffer;
+        await synth.addSMFDataToPlayer(midiBin);
+        await synth.playPlayer();
 
-      synth.close();
+        // Render while player is active
+        while (synth.isPlayerPlaying()) {
+          const l = new Float32Array(BUFFER_FRAMES);
+          const r = new Float32Array(BUFFER_FRAMES);
+          synth.render([l, r]);
+          left.push(l);
+          right.push(r);
+          await ctx?.checkpoint();
+        }
+
+        // Render reverb/chorus tail until voices stop (or max chunks)
+        for (let i = 0; i < TAIL_CHUNKS_MAX && synth.isPlaying(); i++) {
+          const l = new Float32Array(BUFFER_FRAMES);
+          const r = new Float32Array(BUFFER_FRAMES);
+          synth.render([l, r]);
+          left.push(l);
+          right.push(r);
+        }
+      } finally {
+        synth.close();
+      }
 
       // Interleave channels and clamp float32 -> int16
       const totalFrames = left.length * BUFFER_FRAMES;
@@ -259,7 +267,7 @@ function buildWav(
   sampleRate: number,
   numChannels: number,
   bitsPerSample: number,
-): Uint8Array {
+): Uint8Array<ArrayBuffer> {
   const bytesPerSample = bitsPerSample / 8;
   const dataSize = pcmData.length * bytesPerSample;
   const buffer = new ArrayBuffer(44 + dataSize);

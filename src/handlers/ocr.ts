@@ -48,8 +48,8 @@ class ocrHandler implements FormatHandler {
     try {
       const outputFiles: FileData[] = [];
       for (const file of inputFiles) {
-        ctx?.throwIfAborted();
-        const { data } = await worker.recognize(new Blob([file.bytes as BlobPart]));
+        await ctx?.checkpoint();
+        const { data } = await worker.recognize(new Blob([file.bytes]));
         // an empty output counts as a failed conversion, and a blank page is not a failure
         outputFiles.push({ name: changeExt(file.name, "txt"), bytes: encode(data.text || "\n") });
         fileIndex++;

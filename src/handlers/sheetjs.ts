@@ -46,6 +46,7 @@ class sheetjsHandler implements FormatHandler {
         continue;
       }
 
+      // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the format list was built from these values
       const bookType = outputFormat.internal as XLSX.BookType;
       outputFiles.push({
         name: changeExt(file.name, outputFormat.extension),

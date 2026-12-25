@@ -1,5 +1,5 @@
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
-import { expect, test } from "bun:test";
+import { afterAll, expect, test } from "bun:test";
 import {
   TYPST_PAGEBREAK_MARKER,
   bundleTypstAssets,
@@ -11,6 +11,8 @@ import {
 const RuntimeBlob = globalThis.Blob;
 GlobalRegistrator.register();
 globalThis.Blob = RuntimeBlob;
+// the fake DOM must not leak into the test files that run after this one
+afterAll(() => GlobalRegistrator.unregister());
 
 test("preprocessHtmlForTypst injects a page break marker between slide-like containers", () => {
   const normalized = preprocessHtmlForTypst(`

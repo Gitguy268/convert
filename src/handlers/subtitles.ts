@@ -41,7 +41,7 @@ class subtitlesHandler implements FormatHandler {
 
     const outputFiles: FileData[] = [];
     for (const file of inputFiles) {
-      ctx?.throwIfAborted();
+      await ctx?.checkpoint();
       await ffmpeg.writeFile("input", new Uint8Array(file.bytes));
       const code = await ffmpeg.exec([
         "-hide_banner",
@@ -55,6 +55,7 @@ class subtitlesHandler implements FormatHandler {
       ]);
       await ffmpeg.deleteFile("input");
       if (code !== 0) throw new Error(`${file.name} could not be read as ${inputFormat.name}.`);
+      // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- readFile without an encoding gives bytes
       const bytes = (await ffmpeg.readFile("output")) as Uint8Array;
       await ffmpeg.deleteFile("output");
       outputFiles.push({

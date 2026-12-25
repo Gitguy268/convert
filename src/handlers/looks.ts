@@ -3,7 +3,7 @@ import { FormatDefinition } from "../FormatHandler.ts";
 import Formats, { Category } from "src/Formats.ts";
 import type { ConvertContext } from "src/ui/ProgressStore.ts";
 import { createCanvas } from "src/common/canvas.ts";
-import { changeExt, decode, stripExt } from "src/common/index.ts";
+import { changeExt, decode, stripExt, ownedBytes } from "src/common/index.ts";
 import { escapeHtml } from "src/common/markdown.ts";
 import { LOOK_IDS, lookCss, type LookName, type Palette } from "src/common/looks.ts";
 import JSZip from "jszip";
@@ -132,7 +132,7 @@ export function parsePalette(text: string): string[] {
     }
   }
   for (const m of text.matchAll(/#([0-9a-f]{6}|[0-9a-f]{3})\b/gi)) {
-    const hex = m[1].length === 3 ? [...m[1]].map((c) => c + c).join("") : m[1];
+    const hex = m[1].length === 3 ? Array.from(m[1], (c) => c + c).join("") : m[1];
     colours.push(`#${hex.toLowerCase()}`);
   }
   return [...new Set(colours)];
@@ -192,6 +192,7 @@ textarea { width: 100%; font: 12px ui-monospace, monospace; }</style>
 export function themePack(palette: Palette, name: string): Record<string, string> {
   const files: Record<string, string> = {};
   const codes: Record<string, string> = {};
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the keys of a constant object
   for (const look of Object.keys(LOOK_IDS) as LookName[]) {
     const id = LOOK_IDS[look];
     const code = themeCode(id, palette.background);
@@ -260,7 +261,7 @@ class looksHandler implements FormatHandler {
       if (inputFormat.internal === "gpl" || inputFormat.internal === "text")
         colours = parsePalette(decode(file.bytes));
       else {
-        const image = await createImageBitmap(new Blob([file.bytes as BlobPart]));
+        const image = await createImageBitmap(new Blob([file.bytes]));
         const { ctx: c } = createCanvas(64, 64);
         c.drawImage(image, 0, 0, 64, 64);
         image.close();
@@ -274,7 +275,7 @@ class looksHandler implements FormatHandler {
       }
       outputs.push({
         name: changeExt(file.name, "zip", "-looks"),
-        bytes: await zip.generateAsync({ type: "uint8array" }),
+        bytes: ownedBytes(await zip.generateAsync({ type: "uint8array" })),
       });
     }
     return outputs;

@@ -10,8 +10,22 @@ function javascript(text: string): string {
   return `console.log(${JSON.stringify(text)});`;
 }
 
+/** C string literal with octal escapes for control characters. */
+function cString(text: string): string {
+  let out = "";
+  for (const ch of text) {
+    const code = ch.codePointAt(0)!;
+    if (ch === "\\" || ch === '"' || ch === "?") out += `\\${ch}`;
+    else if (ch === "\n") out += "\\n";
+    else if (ch === "\t") out += "\\t";
+    else if (code < 0x20 || code === 0x7f) out += `\\${code.toString(8).padStart(3, "0")}`;
+    else out += ch;
+  }
+  return `"${out}"`;
+}
+
 function c(text: string): string {
-  return `#include <stdio.h>\n\nint main() { printf("%s\\n", ${JSON.stringify(text)}); }`;
+  return `#include <stdio.h>\n\nint main() { printf("%s\\n", ${cString(text)}); }`;
 }
 
 function cpp(text: string): string {
@@ -19,21 +33,14 @@ function cpp(text: string): string {
 }
 
 function go(text: string): string {
-  text = text.replaceAll("`", '` + "`" + `');
-  return `package main\n\nimport "fmt"\n\nfunc main() {\n\tfmt.Println(\`${text}\`)\n}\n`;
+  return `package main\n\nimport "fmt"\n\nfunc main() {\n\tfmt.Println(${JSON.stringify(text)})\n}\n`;
 }
 
 function batch(text: string): string {
-  text = text
-    .replaceAll("^", "^^")
-    .replaceAll("%", "%%")
-    .replaceAll("&", "^&")
-    .replaceAll("|", "^|")
-    .replaceAll("<", "^<")
-    .replaceAll(">", "^>");
+  text = text.replaceAll("%", "%%").replaceAll(/[\^&|<>"]/g, "^$&");
   const lines = text.split(/\r?\n/);
-  const echos = lines.map((line) => (line.trim() === "" ? "echo.\r\n" : `echo ${line}\r\n`));
-  return `@echo off\r\n${echos.join("")}pause\r\n`;
+  const echos = lines.map((line) => `echo(${line}\r\n`);
+  return `@echo off\r\nchcp 65001 >nul\r\n${echos.join("")}pause\r\n`;
 }
 
 function shell(text: string): string {
@@ -50,12 +57,16 @@ function csharp(text: string): string {
 }
 
 function rust(text: string): string {
-  let count = 0;
-  while (text.includes(`"${"#".repeat(count)}`)) {
-    count++;
-  }
-  const hashtags = "#".repeat(count);
-  return `fn main() { println!("{}", r${hashtags}"${text}"${hashtags}); }`;
+  const escaped = Array.from(text, (ch) => {
+    const code = ch.codePointAt(0)!;
+    if (ch === "\\" || ch === '"') return `\\${ch}`;
+    if (ch === "\n") return "\\n";
+    if (ch === "\r") return "\\r";
+    if (ch === "\t") return "\\t";
+    if (code < 0x20 || code === 0x7f) return `\\u{${code.toString(16)}}`;
+    return ch;
+  }).join("");
+  return `fn main() { println!("{}", "${escaped}"); }`;
 }
 
 class textToSourceHandler implements FormatHandler {

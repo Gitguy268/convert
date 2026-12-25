@@ -6,7 +6,7 @@ import { extractedParent } from "src/common/path.ts";
 
 interface WadLump {
   name: string;
-  data: Uint8Array;
+  data: Uint8Array<ArrayBuffer>;
 }
 
 interface ParsedWAD {
@@ -58,7 +58,7 @@ class wadHandler implements FormatHandler {
     return { type: magic, lumps };
   }
 
-  private buildWAD(lumps: WadLump[], wadType: string = "PWAD"): Uint8Array {
+  private buildWAD(lumps: WadLump[], wadType: string = "PWAD"): Uint8Array<ArrayBuffer> {
     const headerSize = 12;
     let dataSize = 0;
     for (const lump of lumps) dataSize += lump.data.length;
@@ -92,8 +92,8 @@ class wadHandler implements FormatHandler {
       view.setInt32(dirPos, lumpOffsets[i], true);
       view.setInt32(dirPos + 4, lumps[i].data.length, true);
       // Lump name: 8 bytes, null-padded (preserve original casing)
-      const nameBytes = encode(lumps[i].name.substring(0, 8));
-      buffer.set(nameBytes, dirPos + 8);
+      const name = lumps[i].name.substring(0, 8);
+      for (let j = 0; j < name.length; j++) buffer[dirPos + 8 + j] = name.charCodeAt(j) & 0xff;
       dirPos += 16;
     }
 

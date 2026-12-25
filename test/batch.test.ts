@@ -1,3 +1,4 @@
+/* oxlint-disable typescript/no-unsafe-type-assertion -- test doubles and DOM lookups */
 import { expect, test } from "bun:test";
 import type { FileFormat, HandlerDefinition } from "../src/FormatHandler.js";
 import Formats from "../src/Formats.js";

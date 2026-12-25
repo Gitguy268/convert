@@ -11,7 +11,7 @@ import type { FileData, FileFormat, FormatHandler } from "../FormatHandler.ts";
 import { Buffer } from "buffer";
 import { changeExt, encode } from "src/common/index.ts";
 
-(globalThis as any).Buffer = Buffer;
+Object.assign(globalThis, { Buffer });
 
 class celariaMapHandler implements FormatHandler {
   public readonly name = "celariaMap";
@@ -125,7 +125,7 @@ class ModelBuilder {
           this.objString += `v ${result.map((vertexComponent, componentIndex) => vertexComponent + instance.position[componentIndex]).join(" ")}\n`;
         });
         // add face definition
-        this.objString += `f ${this.vertexCount}/${this.vertexCount} ${this.vertexCount + 1}/${this.vertexCount + 1} ${this.vertexCount + 2}/${this.vertexCount + 2}\n`;
+        this.objString += `f ${this.vertexCount} ${this.vertexCount + 1} ${this.vertexCount + 2}\n`;
         this.vertexCount += 3;
       }
     });

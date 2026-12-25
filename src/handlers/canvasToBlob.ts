@@ -8,9 +8,28 @@ import {
   canvasToBlob,
   createCanvas,
   drawWatermark,
+  resizeCanvas,
+  resolveSize,
   type CanvasBundle,
 } from "src/common/canvas.ts";
+import type { FormatOptions } from "src/Settings.ts";
 import { changeExt, decode, encode } from "src/common/index.ts";
+import { numberOption } from "src/Settings.ts";
+
+const DEFAULT_FONT_SIZE = 48;
+
+const IMAGE_OPTIONS = {
+  width: true,
+  height: true,
+  fontSize: {
+    type: "number",
+    label: "Font size for text",
+    unit: "px",
+    min: 1,
+    max: 1000,
+    integer: true,
+  },
+} satisfies FormatOptions;
 
 /** The fork's edits that a canvas can make (src/Settings.ts). */
 const CANVAS_EDITS = { maxSize: true, watermark: true } as const;
@@ -18,14 +37,20 @@ const CANVAS_EDITS = { maxSize: true, watermark: true } as const;
 class canvasToBlobHandler implements FormatHandler {
   public readonly name = "canvasToBlob";
   public supportedFormats = [
-    Formats.PNG.builder("png").lossless().options(CANVAS_EDITS).fromTo(),
+    Formats.PNG.builder("png")
+      .lossless()
+      .options({ ...IMAGE_OPTIONS, ...CANVAS_EDITS })
+      .fromTo(),
     Formats.JPEG.builder("jpeg")
-      .options({ quality: true, ...CANVAS_EDITS })
+      .options({ ...IMAGE_OPTIONS, ...CANVAS_EDITS, quality: true })
       .fromTo(),
     Formats.WEBP.builder("webp")
-      .options({ quality: true, ...CANVAS_EDITS })
+      .options({ ...IMAGE_OPTIONS, ...CANVAS_EDITS, quality: true })
       .fromTo(),
     Formats.GIF.builder("gif").from(),
+    // decoded natively by every browser, so these skip loading ImageMagick
+    Formats.AVIF.builder("avif").from(),
+    Formats.ICO.builder("ico").from(),
     Formats.TEXT.builder("text").fromTo(),
   ];
   public ready = false;
@@ -43,7 +68,8 @@ class canvasToBlobHandler implements FormatHandler {
     outputFormat: FileFormat,
     convertCtx?: ConvertContext,
   ): Promise<FileData[]> {
-    const quality = convertCtx?.options.quality;
+    const options = convertCtx?.options ?? {};
+    const quality = options.quality;
     if (!this.#bundle) {
       throw new InitializationError("Handler not initialized.");
     }
@@ -52,8 +78,8 @@ class canvasToBlobHandler implements FormatHandler {
     const outputFiles: FileData[] = [];
     for (const inputFile of inputFiles) {
       if (inputFormat.mime === "text/plain") {
-        const font = "48px sans-serif";
-        const fontSize = parseInt(font);
+        const fontSize = numberOption(options, "fontSize") ?? DEFAULT_FONT_SIZE;
+        const font = `${fontSize}px sans-serif`;
         const footerPadding = fontSize * 0.5;
         const string = decode(inputFile.bytes);
         const lines = string.split("\n");
@@ -87,11 +113,12 @@ class canvasToBlobHandler implements FormatHandler {
           this.#bundle,
           inputFile.bytes,
           inputFormat.mime,
-          convertCtx?.options.maxSize,
+          // a set width or height wins over the longest side
+          options.width || options.height ? undefined : options.maxSize,
         );
       }
 
-      let bytes: Uint8Array;
+      let bytes: Uint8Array<ArrayBuffer>;
       if (outputFormat.mime === "text/plain") {
         const pixels = ctx.getImageData(0, 0, canvas.width, canvas.height);
         bytes = encode(
@@ -114,8 +141,15 @@ class canvasToBlobHandler implements FormatHandler {
           }),
         );
       } else {
-        const watermark = convertCtx?.options.watermark;
-        if (watermark) drawWatermark(ctx, canvas.width, canvas.height, watermark);
+        resizeCanvas(this.#bundle, resolveSize(canvas.width, canvas.height, options));
+        if (outputFormat.mime === "image/jpeg") {
+          ctx.save();
+          ctx.globalCompositeOperation = "destination-over";
+          ctx.fillStyle = "white";
+          ctx.fillRect(0, 0, canvas.width, canvas.height);
+          ctx.restore();
+        }
+        if (options.watermark) drawWatermark(ctx, canvas.width, canvas.height, options.watermark);
         bytes = await canvasToBlob(
           this.#bundle,
           outputFormat.mime,

@@ -1,3 +1,4 @@
+/* oxlint-disable typescript/no-unsafe-type-assertion -- test doubles and DOM lookups */
 import { expect, test } from "bun:test";
 import * as XLSX from "../../built/sheetjs/xlsx.mjs";
 import type { FileFormat } from "../../src/FormatHandler.ts";

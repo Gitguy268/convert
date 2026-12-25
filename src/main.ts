@@ -107,18 +107,22 @@ const converterWorkers: Map<HandlerName, Promise<ConverterWorkerEntry>> = new Ma
 async function getOrCreateConversionWorker(handler: HandlerName) {
   let promise = converterWorkers.get(handler);
   if (promise) return promise;
+  let worker: Worker | undefined;
   promise = (async () => {
     if (!window.baseUrl) throw new Error("must have baseurl on window!");
     if (!window.handlerDefs.length) throw new Error("handler defs must be initialized!");
 
-    const worker = new ConverterWorker();
+    worker = new ConverterWorker();
     const RemoteConverter = comlink.wrap<typeof Converter>(worker);
     const name = `web_worker_${handler}`;
     const converter = await new RemoteConverter(name, window.baseUrl);
     await converter.init(window.handlerDefs);
     return { converter, worker, name };
   })();
-  promise.catch(() => converterWorkers.delete(handler));
+  promise.catch(() => {
+    worker?.terminate();
+    converterWorkers.delete(handler);
+  });
   converterWorkers.set(handler, promise);
   return promise;
 }
@@ -221,6 +225,13 @@ async function attemptConvertPath(
     abort.addEventListener("abort", sendAbort, { once: true });
     relayPortProgress(channel.port1, handlerDef.name);
 
+    const { promise: aborter, resolve: resolveAborter } = Promise.withResolvers<"killed">();
+
+    // if its abortable, give it a few seconds
+    const kill = () =>
+      setTimeout(() => resolveAborter("killed"), handlerDef.abortable ? 5000 : 100);
+    abort.addEventListener("abort", kill, { once: true });
+
     try {
       const converter =
         handlerDef.offload !== false && useWorkers && nativeWorkerCanvas
@@ -229,67 +240,32 @@ async function attemptConvertPath(
 
       console.log(`Chose converter ${await converter.name} for ${handlerDef.name}`);
 
+      if (converter === converterMain) await new Promise((resolve) => setTimeout(resolve, 0));
+
       abort.throwIfAborted();
 
-      const convert = (files: FileData[]) =>
+      if (files.some((f) => originalFiles.some((o) => o.bytes.buffer === f.bytes.buffer)))
+        files = structuredClone(files);
+
+      const result = await Promise.race([
         converter.doConvert(
           handlerDef,
           [path[i], path[i + 1]],
           comlink.transfer(files, [...new Set([...files].map((file) => file.bytes.buffer))]),
           { currentStep: i + 1, totalSteps },
           comlink.transfer(channel.port2, [channel.port2]),
-        );
+        ),
+        aborter,
+      ]);
 
-      let result;
-      if (handlerDef.abortable) {
-        // lend
-        // this is annoying
-        const restore = originalFiles.map((original) => ({
-          original,
-          inputIndex: files.findIndex((file) => file.bytes.buffer === original.bytes.buffer),
-          offset: original.bytes.byteOffset,
-          length: original.bytes.byteLength,
-        }));
+      if (result === "killed") {
+        // if its on a worker, kill it. otherwise, rekt
+        void tryKillConversionWorker(handlerDef.name);
 
-        result = await convert(files);
-
-        for (const { original, inputIndex, offset, length } of restore) {
-          if (inputIndex !== -1) {
-            // we dont want handlers messing with it but we need to mess with it
-            (original as { bytes: Uint8Array }).bytes = new Uint8Array(
-              result.inputFiles[inputIndex].bytes.buffer,
-              offset,
-              length,
-            );
-          }
-        }
-      } else {
-        // copy
-        if (files.some((f) => originalFiles.some((o) => o.bytes.buffer === f.bytes.buffer)))
-          files = structuredClone(files);
-
-        const { promise: aborter, resolve } = Promise.withResolvers<"aborted">();
-
-        const abortAborter = () => resolve("aborted");
-        abort.addEventListener("abort", abortAborter, { once: true });
-
-        result = await Promise.race([convert(files), aborter]);
-
-        abort.removeEventListener("abort", abortAborter);
-
-        if (result === "aborted") {
-          // if its on a worker, kill it. otherwise, rekt
-          tryKillConversionWorker(handlerDef.name);
-
-          throw new DOMException("This operation was aborted", "AbortError");
-        }
+        throw new DOMException("This operation was aborted", "AbortError");
       }
 
-      if (result.ok) {
-        files = result.outputFiles;
-      } else {
-        throw Object.assign(new Error(result.error.message), result.error);
-      }
+      files = result;
     } catch (e) {
       if (e instanceof Error && e.name === "AbortError") {
         throw e;
@@ -311,6 +287,8 @@ async function attemptConvertPath(
       return null;
     } finally {
       abort.removeEventListener("abort", sendAbort);
+      abort.removeEventListener("abort", kill);
+      if (abort.aborted) channel.port1.close();
     }
   }
 
@@ -360,7 +338,7 @@ async function rankAnyOutputCandidates(
     .map(([id, group]) => {
       const options = [...ConversionOptions].filter(([format]) => formatIdentifier(format) === id);
       const [format, handler] = options.find(([format]) => format.from) ?? options[0];
-      return { node: { handler, format } as ConvertPathNode, files: group, passOn: false };
+      return { node: { handler, format }, files: group, passOn: false };
     });
 
   if (!knownCosts.has(formatIdentifier(SpecialFormats.ANY))) return ranked;
@@ -591,7 +569,7 @@ async function initSupportedFormats() {
     await buildOptionList();
     console.log("Built initial format list.");
   } catch (e) {
-    console.error(e);
+    console.error("Failed to build initial format list.", e);
     LoadingToolsText.value = "Could not load formats.";
   }
 }

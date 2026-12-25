@@ -22,7 +22,7 @@ class oxipngHandler implements FormatHandler {
   ): Promise<FileData[]> {
     const outputFiles: FileData[] = [];
     for (const [i, file] of inputFiles.entries()) {
-      ctx?.throwIfAborted();
+      await ctx?.checkpoint();
       ctx?.progress(`Optimising ${file.name}...`, i / inputFiles.length);
       // the codec's default level: the pixels stay the same, only the encoding gets smaller
       const bytes = await optimise(new Uint8Array(file.bytes).buffer);

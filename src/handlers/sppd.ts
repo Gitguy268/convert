@@ -150,6 +150,8 @@ function getModelBuilder(modelName: string) {
       return createLaserEmitter;
     case "models/props/laser_emitter_center.mdl":
       return () => createLaserEmitter(true);
+    default:
+      return undefined;
   }
 }
 
@@ -171,7 +173,7 @@ class sppdHandler implements FormatHandler {
   public supportedFormats = [
     Formats.PORTAL2_DEM.builder("dem").from(),
     Formats.PNG.builder("png").options({ width: true, height: true }).to(),
-    Formats.JPEG.builder("jpeg").options({ width: true, height: true, quality: true }).to(),
+    Formats.JPEG.builder("jpeg").options({ width: true, height: true }).to(),
   ];
   public ready = false;
 
@@ -454,6 +456,10 @@ class sppdHandler implements FormatHandler {
 
       // Mesh being drawn does not correspond to this entity
       if (object.entity !== entity) {
+        if (object.renderable) {
+          this.scene.remove(object.renderable);
+          object.renderable = null;
+        }
         const modelBuilder = getModelBuilder(model);
         if (modelBuilder) {
           if (classname === "phys_bone_follower") {
@@ -471,10 +477,6 @@ class sppdHandler implements FormatHandler {
           const offset = toThreeVector(center.Sub(pos));
           geometry.translate(offset.x, offset.y, offset.z);
           object.renderable = new THREE.Mesh(geometry, isBrush ? brushMaterial : propMaterial);
-
-          if (object.renderable) {
-            this.scene.remove(object.renderable);
-          }
           this.scene.add(object.renderable);
         }
       }
@@ -516,7 +518,6 @@ class sppdHandler implements FormatHandler {
     this.renderer.setSize(width, height, false);
     this.camera.aspect = width / height;
     this.camera.updateProjectionMatrix();
-    const quality = ctx?.options.quality;
 
     let frameIndex = 0;
 
@@ -547,10 +548,7 @@ class sppdHandler implements FormatHandler {
             await this.playbackTickHandler(demo);
             renderer.render(this.scene, this.camera);
 
-            const rendered = await canvas.convertToBlob({
-              type: outputFormat.mime,
-              quality: quality === undefined ? undefined : quality / 100,
-            });
+            const rendered = await canvas.convertToBlob({ type: outputFormat.mime });
             const bytes = await rendered.bytes();
             const name = changeExt(inputFile.name, outputFormat.extension, `_${frameIndex}`);
             outputFiles.push({ bytes, name });

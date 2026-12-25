@@ -2,7 +2,7 @@ import type { FileData, FileFormat, FormatHandler } from "../FormatHandler.ts";
 import { FormatDefinition } from "../FormatHandler.ts";
 import Formats, { Category } from "src/Formats.ts";
 import type { ConvertContext } from "src/ui/ProgressStore.ts";
-import { changeExt, decode, encode, stripExt } from "src/common/index.ts";
+import { changeExt, decode, encode, stripExt, ownedBytes } from "src/common/index.ts";
 import { escapeHtml, renderMarkdown, stripFrontMatter } from "src/common/markdown.ts";
 import { isLook, lookCss, type LookName } from "src/common/looks.ts";
 
@@ -206,6 +206,7 @@ export async function deckPdf(slides: { body: string }[], look: LookName): Promi
     import("pdfkit/standard-fonts/HelveticaOblique"),
     import("pdfkit/standard-fonts/Courier"),
   ]);
+  // oxlint-disable-next-line typescript/unbound-method -- a module export, no `this`
   const { registerStdFonts } = await import("pdfkit");
   registerStdFonts(helvetica.default, bold.default, oblique.default, courier.default);
 
@@ -216,6 +217,7 @@ export async function deckPdf(slides: { body: string }[], look: LookName): Promi
   const done = new Promise<Uint8Array>((resolve, reject) => {
     const chunks: Uint8Array[] = [];
     doc.on("data", (chunk: Uint8Array) => chunks.push(chunk));
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- pdfkit's chunks are bytes
     doc.on("end", () => new Blob(chunks as BlobPart[]).bytes().then(resolve, reject));
     doc.on("error", reject);
   });
@@ -309,7 +311,7 @@ class slidesHandler implements FormatHandler {
       if (outputFormat.internal === "pdf") {
         outputs.push({
           name: changeExt(file.name, "pdf", "-slides"),
-          bytes: await deckPdf(slides, look),
+          bytes: ownedBytes(await deckPdf(slides, look)),
         });
       } else {
         outputs.push({

@@ -1,4 +1,5 @@
 // Copied from github.com/Gitguy268/audiocheck (MIT) at bbc7879, tests/unit/analyze.test.ts.
+/* oxlint-disable typescript/no-floating-promises -- node:test returns promises it runs itself */
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { test } from "node:test";
@@ -48,7 +49,7 @@ function lowpass(x: Float32Array, cutoffHz: number, rate = RATE): Float32Array {
   const y = new Float32Array(x.length);
   for (let n = taps; n < x.length; n++) {
     let acc = 0;
-    for (let k = 0; k < taps; k++) acc += h[k]! * x[n - k]!;
+    for (let k = 0; k < taps; k++) acc += h[k] * x[n - k];
     y[n] = acc;
   }
   return y;
@@ -210,11 +211,11 @@ test("hi-res with nothing above CD range is called upsampled, with the source ra
     decodedFrames: 960000,
   };
   assert.match(
-    find({ ...hires, cutoff: { hz: 21800, dropDb: 60 } }, "resolution")[0]!.text,
+    find({ ...hires, cutoff: { hz: 21800, dropDb: 60 } }, "resolution")[0].text,
     /44\.1 kHz source/,
   );
   assert.match(
-    find({ ...hires, cutoff: { hz: 23700, dropDb: 60 } }, "resolution")[0]!.text,
+    find({ ...hires, cutoff: { hz: 23700, dropDb: 60 } }, "resolution")[0].text,
     /48 kHz source/,
   );
   assert.equal(worst(texts({ ...hires, cutoff: null })), "ok");
@@ -222,17 +223,14 @@ test("hi-res with nothing above CD range is called upsampled, with the source ra
 
 test("padded bit depth, damage and truncation are reported", () => {
   assert.match(
-    find({ bits: 24, effectiveBits: 16 }, "resolution")[0]!.text,
+    find({ bits: 24, effectiveBits: 16 }, "resolution")[0].text,
     /24-bit file holding 16-bit audio/,
   );
   assert.equal(find({ checksum: "mismatch" }, "integrity")[0]?.level, "bad");
-  assert.match(find({ checksum: "unchecked" }, "integrity")[0]!.text, /could not be compared/);
+  assert.match(find({ checksum: "unchecked" }, "integrity")[0].text, /could not be compared/);
+  assert.match(find({ decodedFrames: 220500 }, "integrity")[0].text, /promises 0:10 but only 0:05/);
   assert.match(
-    find({ decodedFrames: 220500 }, "integrity")[0]!.text,
-    /promises 0:10 but only 0:05/,
-  );
-  assert.match(
-    find({ decodedFrames: 441000 - 4096, checksum: null }, "integrity")[0]!.text,
+    find({ decodedFrames: 441000 - 4096, checksum: null }, "integrity")[0].text,
     /4,096 samples/,
   );
   assert.equal(worst(texts({ decodedFrames: null })), "bad");

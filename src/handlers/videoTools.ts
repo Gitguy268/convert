@@ -65,6 +65,7 @@ export async function run(ffmpeg: FFmpeg, args: string[], ctx?: ConvertContext) 
 }
 
 export async function readOutput(ffmpeg: FFmpeg, name: string) {
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- readFile without an encoding gives bytes
   const bytes = new Uint8Array((await ffmpeg.readFile(name)) as Uint8Array);
   await ffmpeg.deleteFile(name);
   return bytes;
@@ -89,7 +90,7 @@ export class contactSheetHandler implements FormatHandler {
     const ffmpeg = await loadFFmpeg();
     const outputFiles: FileData[] = [];
     for (const [i, file] of inputFiles.entries()) {
-      ctx?.throwIfAborted();
+      await ctx?.checkpoint();
       ctx?.progress(`Picking stills from ${file.name}...`, i / inputFiles.length);
       await ffmpeg.writeFile("input", new Uint8Array(file.bytes));
       // without an output FFmpeg only describes the input, and exits with an error
@@ -134,7 +135,7 @@ export class audioVideoHandler implements FormatHandler {
     const audio = args("-c:a aac -b:a 192k -pix_fmt yuv420p -c:v libx264");
     const outputFiles: FileData[] = [];
     for (const [i, file] of inputFiles.entries()) {
-      ctx?.throwIfAborted();
+      await ctx?.checkpoint();
       ctx?.progress(`Making a video of ${file.name}...`, i / inputFiles.length);
       await ffmpeg.writeFile("input", new Uint8Array(file.bytes));
 

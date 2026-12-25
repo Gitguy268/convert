@@ -51,7 +51,7 @@ class aperturePictureHandler implements FormatHandler {
       }
       const { canvas, ctx } = this.#bundle;
       for (const inputFile of inputFiles) {
-        const blob = new Blob([inputFile.bytes as BlobPart], { type: inputFormat.mime });
+        const blob = new Blob([inputFile.bytes], { type: inputFormat.mime });
         const image = await createImageBitmap(blob);
         try {
           ctx.fillStyle = "white";
@@ -89,7 +89,7 @@ function rgbaToGrayscale(r: number, g: number, b: number, a: number): number {
   return 0.299 * (r * a) + 0.587 * (g * a) + 0.114 * (b * a);
 }
 
-function decodeAPF(data: string, SK: number): Uint8Array {
+function decodeAPF(data: string, SK: number): Uint8Array<ArrayBuffer> {
   const w = 320,
     h = 200;
   if (SK <= 0) throw new RangeError(`Malformed APF file (SK is invalid, <= 0): ${SK}`);
@@ -123,40 +123,13 @@ function decodeAPF(data: string, SK: number): Uint8Array {
 }
 
 // split array into 200 arrays that are then reversed, converted into 255s and 0s, and turned back into 1 array
-function APFarray(data: Uint8Array): Uint8Array {
-  let temparray: number[] = [];
-  let newarray: number[][] = [];
-  let pal: number[] = [];
-  let ispalflipped: boolean = false;
-
-  for (const b of data) {
-    if (!pal.includes(b)) {
-      // get used colors
-      pal.push(b);
-    }
-    if (pal.length === 2) {
-      break;
-    }
+function APFarray(data: Uint8Array): Uint8Array<ArrayBuffer> {
+  const rows = Math.floor(data.length / 320);
+  const out = new Uint8Array(rows * 320);
+  for (let row = 0; row < rows; row++) {
+    out.set(data.subarray(row * 320, (row + 1) * 320), (rows - 1 - row) * 320);
   }
-  if (pal[0] > pal[1]) {
-    ispalflipped = true;
-  }
-  for (const b of data) {
-    let uh = 0;
-    if (ispalflipped) {
-      uh = (1 - pal.indexOf(b)) * 255;
-    } else {
-      uh = pal.indexOf(b) * 255;
-    }
-    temparray.push(uh);
-    if (temparray.length === 320) {
-      newarray.push(temparray);
-      temparray = []; // clear temp array and add it to the new array
-    }
-  }
-
-  let revarray: Uint8Array = new Uint8Array(newarray.toReversed().flat());
-  return revarray;
+  return out;
 }
 
 function encodeAPF(data: Uint8Array): string {
@@ -188,7 +161,7 @@ function bitmapTo1BitBMP(
   bitmap: Uint8Array,
   width: number,
   height: number,
-): Uint8Array {
+): Uint8Array<ArrayBuffer> {
   const rowBytes = Math.ceil(width / 8);
   const paddedRowBytes = (rowBytes + 3) & ~3;
   const pixelArraySize = paddedRowBytes * height;

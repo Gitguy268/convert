@@ -1,3 +1,4 @@
+/* oxlint-disable typescript/no-unsafe-type-assertion -- test doubles and DOM lookups */
 import { expect, test } from "bun:test";
 import { ColorSpace, Document, Font, Image, Matrix, PDFDocument, Pixmap } from "mupdf";
 import type { ConvertOptions } from "../../src/Settings.ts";
@@ -13,7 +14,8 @@ import {
 const ctx = (settings: ConvertOptions) =>
   ({
     options: settings,
-    throwIfAborted() {},
+    aborted: async () => false,
+    async checkpoint() {},
     progress() {},
     log() {},
   }) as unknown as ConvertContext;

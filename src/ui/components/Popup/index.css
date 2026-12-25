@@ -94,7 +94,7 @@
 }
 
 /* "Open in the editor" for results the editors read (src/ui/components/Studio) */
-#popup .conversion-editors {
+.conversion-editors {
   display: flex;
   flex-direction: column;
   gap: 0.4rem;

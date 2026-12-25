@@ -1,3 +1,4 @@
+/* oxlint-disable typescript/no-misused-spread, typescript/no-unsafe-type-assertion -- test doubles and DOM lookups */
 import { afterAll, expect, test } from "bun:test";
 import puppeteer from "puppeteer";
 import { preview } from "vite";
@@ -66,6 +67,8 @@ const isolated = await page.evaluate(() => crossOriginIsolated);
 console.log(`Setup finished, ${isolated ? "cross-origin isolated" : "not isolated"}.`);
 
 const dummyHandler: FormatHandler = {
+  // a handler that is never registered
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion
   name: "dummy" as HandlerName,
   ready: true,
   async init() {},
@@ -395,7 +398,7 @@ function convertGenerated(
         centreRed: -1,
       };
       try {
-        const image = await createImageBitmap(new Blob([output as BlobPart]));
+        const image = await createImageBitmap(new Blob([output]));
         canvas.width = image.width;
         canvas.height = image.height;
         ctx.drawImage(image, 0, 0);
@@ -692,7 +695,7 @@ test.skipIf(!hasWebGpu)(
         const original = await inspect(await fetch("/test/doom.mp4").then((r) => r.bytes()));
         return {
           name: output.files[0].name,
-          handler: output.path.at(-1)!.handler.name as string,
+          handler: output.path.at(-1)!.handler.name,
           original: original.brightness,
           ...(await inspect(output.files[0].bytes)),
         };
@@ -1091,7 +1094,7 @@ test(
         ];
         const output = await window.tryConvertByTraversing(files, from, to);
         if (!output) return null;
-        const image = await createImageBitmap(new Blob([output.files[0].bytes as BlobPart]));
+        const image = await createImageBitmap(new Blob([output.files[0].bytes]));
         return {
           count: output.files.length,
           name: output.files[0].name,
@@ -1242,9 +1245,9 @@ test(
         );
         if (!output) return null;
         const video = document.createElement("video");
-        video.src = URL.createObjectURL(new Blob([output.files[0].bytes as BlobPart]));
+        video.src = URL.createObjectURL(new Blob([output.files[0].bytes]));
         await new Promise((resolve) => video.addEventListener("loadedmetadata", resolve));
-        return { handler: output.path.at(-1)!.handler.name as string, duration: video.duration };
+        return { handler: output.path.at(-1)!.handler.name, duration: video.duration };
       },
       { format: Formats.MP4, handler: dummyHandler },
       { format: Formats.MP4, handler: dummyHandler },
@@ -1278,7 +1281,7 @@ test(
           output &&
           Promise.all(
             output.files.map(async (file) => {
-              const image = await createImageBitmap(new Blob([file.bytes as BlobPart]));
+              const image = await createImageBitmap(new Blob([file.bytes]));
               return `${file.name} ${image.width}x${image.height}`;
             }),
           );

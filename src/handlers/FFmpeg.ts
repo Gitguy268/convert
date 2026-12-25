@@ -7,7 +7,7 @@ import wasmUrl from "built/ffmpeg/ffmpeg-core.wasm.gz?url";
 import mime from "mime";
 import normalizeMimeType from "../normalizeMimeType.ts";
 import Formats, { Category, type CategoryType } from "src/Formats.ts";
-import { changeExt, encode } from "src/common/index.ts";
+import { changeExt, encode, ownedBytes } from "src/common/index.ts";
 import { fetchGzip } from "src/common/gzip.ts";
 import type { FormatOptions } from "src/Settings.ts";
 import {
@@ -165,6 +165,8 @@ class FFmpegHandler implements FormatHandler {
       killIt(new Error(reason));
     };
 
+    // the .d.ts is wrong
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion
     const ffmpeg = (await Promise.race([
       killer,
       FFmpeg({
@@ -203,7 +205,7 @@ class FFmpegHandler implements FormatHandler {
           fail(reason);
         },
       }),
-    ])) as FFmpegModule & { _emscripten_force_exit(status: number): void }; // the .d.ts is wrong
+    ])) as FFmpegModule & { _emscripten_force_exit(status: number): void };
 
     abort = () => {
       try {
@@ -457,6 +459,7 @@ class FFmpegHandler implements FormatHandler {
       },
       postRun: (ffmpeg) => {
         try {
+          // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- readFile without an encoding gives bytes
           output = ffmpeg.FS.readFile("output") as Uint8Array;
         } catch {} // no output, which the caller reports
       },
@@ -482,11 +485,11 @@ class FFmpegHandler implements FormatHandler {
     const outputFiles: FileData[] = [];
 
     for (const file of inputFiles) {
-      ctx?.throwIfAborted();
+      await ctx?.checkpoint();
       const command = ["-hide_banner", "-nostdin", ...input, "-i", entryName];
       command.push("-f", format.internal, ...output, "output");
       const result = await this.#runOnFile(file.bytes, entryName, command, ctx);
-      ctx?.throwIfAborted();
+      await ctx?.checkpoint();
       if (!result.output?.length || result.stdout.includes("Conversion failed!"))
         throw new Error(`FFmpeg could not copy the streams of ${file.name}.`);
       // a start past the end makes FFmpeg seek back to the last keyframe and copy from there,
@@ -495,7 +498,7 @@ class FFmpegHandler implements FormatHandler {
         /Duration: (\d+):(\d+):([\d.]+)/.exec(result.stdout) ?? [];
       const duration = Number(hours) * 3600 + Number(minutes) * 60 + Number(seconds);
       if (
-        ((settings.start as number | undefined) ?? 0) >= duration ||
+        (settings.start ?? 0) >= duration ||
         result.stdout.includes("video:0kB audio:0kB") ||
         result.stdout.includes("video:0KiB audio:0KiB")
       ) {
@@ -517,7 +520,7 @@ class FFmpegHandler implements FormatHandler {
     args?: string[],
     ctx?: ConvertContext,
   ): Promise<FileData[]> {
-    ctx?.throwIfAborted();
+    await ctx?.checkpoint();
 
     const edits: Edits = ctx?.options ?? {};
     // copied streams fit the container they came from, so this is limited to the same format
@@ -625,7 +628,6 @@ class FFmpegHandler implements FormatHandler {
       let listString = "";
       ctx?.log(`Preparing ${inputFiles.length} input files...`);
       for (const file of inputFiles) {
-        ctx?.throwIfAborted();
         const entryName = `file_${fileIndex++}.${inputFormat.extension}`;
         ffmpeg.FS.writeFile(entryName, new Uint8Array(file.bytes));
         listString += `file '${entryName}'\n`;
@@ -681,13 +683,14 @@ class FFmpegHandler implements FormatHandler {
           preRun,
           postRun: (ffmpeg) => {
             try {
+              // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- readFile without an encoding gives bytes
               pass = ffmpeg.FS.readFile("output") as Uint8Array;
             } catch {} // no palette: convert without one
           },
           abort: ctx?.signal,
         },
       );
-      ctx?.throwIfAborted();
+      await ctx?.checkpoint();
       if (pass?.length) {
         palette = pass;
         const vfAt = command.indexOf("-vf");
@@ -705,7 +708,7 @@ class FFmpegHandler implements FormatHandler {
 
     const stdout = await this.execFFmpeg(command, { preRun, postRun, log, abort: ctx?.signal });
 
-    ctx?.throwIfAborted();
+    await ctx?.checkpoint();
 
     if (stdout.includes("Conversion failed!\n")) {
       ctx?.log("Conversion failed, attempting auto-fix...", "error");
@@ -723,11 +726,9 @@ class FFmpegHandler implements FormatHandler {
           ctx,
         );
       }
-      if (stdout.includes("width and height must be a multiple of") && !oldArgs.includes("-vf")) {
-        const division = stdout
-          .split("width and height must be a multiple of ")[1]
-          .split(" ")[0]
-          .split("")[0];
+      const multipleOf = stdout.match(/width and height must be a multiple of (\d+)/);
+      if (multipleOf && !oldArgs.includes("-vf")) {
+        const division = multipleOf[1];
         return this.doConvertWithArgs(
           inputFiles,
           inputFormat,
@@ -739,9 +740,12 @@ class FFmpegHandler implements FormatHandler {
           ctx,
         );
       }
-      if (stdout.includes("Valid sizes are") && !oldArgs.includes("-s")) {
-        const newSize = stdout.split("Valid sizes are ")[1].split(".")[0].split(" ").pop();
-        if (typeof newSize !== "string") throw stdout;
+      const validSize = stdout
+        .match(/Valid sizes are ([^\n]*)/)?.[1]
+        .match(/\d+x\d+/g)
+        ?.pop();
+      if (validSize && !oldArgs.includes("-s")) {
+        const newSize = validSize;
         return this.doConvertWithArgs(
           inputFiles,
           inputFormat,
@@ -789,7 +793,7 @@ class FFmpegHandler implements FormatHandler {
       throw stdout;
     }
 
-    let bytes: Uint8Array;
+    let bytes: Uint8Array<ArrayBuffer>;
 
     ctx?.log("Reading output file...");
 
@@ -808,7 +812,7 @@ class FFmpegHandler implements FormatHandler {
     if (!(fileData instanceof Uint8Array)) {
       bytes = encode(fileData);
     } else {
-      bytes = new Uint8Array(fileData?.buffer);
+      bytes = ownedBytes(fileData);
     }
 
     const name = changeExt(inputFiles[0].name, outputFormat.extension);

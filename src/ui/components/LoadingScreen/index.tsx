@@ -8,7 +8,12 @@ import FileInfoBadge from "src/ui/components/FileInfo";
 import ConversionLogs from "src/ui/components/ConversionLogs";
 import "./index.css";
 import { ProgressStore } from "src/ui/ProgressStore";
-import { downloadFiles, preferredMode, type DownloadMode } from "src/ui/scripts/download";
+import {
+  downloadFiles,
+  downloadModes,
+  preferredMode,
+  type DownloadMode,
+} from "src/ui/scripts/download";
 
 export type ConversionRunState = "running" | "paused" | "done" | "error";
 
@@ -66,7 +71,7 @@ export default function LoadingScreen({
   const fromExt = from?.extension?.toUpperCase();
   const toExt = to?.extension?.toUpperCase();
   const count = outputFiles.length;
-  const defaultMode = preferredMode(count, password);
+  const defaultMode = preferredMode(outputFiles, password);
 
   useEffect(() => {
     setMenuOpen(false);
@@ -154,7 +159,7 @@ export default function LoadingScreen({
         )}
         {menuOpen && (
           <div className="loading-download-menu" role="menu">
-            {(["separate", "zip", "tar"] as const).map((mode) => (
+            {downloadModes(outputFiles).map((mode) => (
               <button key={mode} role="menuitem" onClick={() => download(mode)}>
                 {MODE_LABELS[mode]}
                 {mode === defaultMode && <span className="loading-download-default">default</span>}

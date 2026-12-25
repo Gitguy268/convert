@@ -140,6 +140,11 @@ export interface FileData {
   readonly path?: string;
   /** File contents in bytes. Make sure it is transferrable and detachable. */
   readonly bytes: Uint8Array<ArrayBuffer>;
+  /**
+   * Set instead of `bytes` (then empty) for a file too large to hold in memory. Only handlers
+   * with {@link HandlerDefinition.streams} are given one. See src/common/largeFiles.ts.
+   */
+  readonly blob?: Blob;
 }
 
 export interface HandlerDefinition {
@@ -163,6 +168,11 @@ export interface HandlerDefinition {
    * Defaults to `false`.
    */
   readonly abortable?: boolean;
+
+  /** Whether the handler reads {@link FileData.blob} piece by piece and answers with one.
+   * Defaults to `false`.
+   */
+  readonly streams?: boolean;
 }
 
 /**
@@ -218,5 +228,6 @@ export function stripHandler(handler: HandlerDefinition): HandlerDefinition {
     supportedFormats: handler.supportedFormats,
     offload: handler.offload,
     abortable: handler.abortable,
+    streams: handler.streams,
   });
 }

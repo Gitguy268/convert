@@ -138,6 +138,172 @@
      ]
     }
    ]
+  },
+  "unlimitedVector": {
+   "label": "Unlimited-Vector",
+   "licence": "MIT",
+   "files": [
+    {
+     "role": "encoder_fp16.onnx",
+     "repo": "Lucasgitguy-co/Unlimited-Vector-ONNX",
+     "revision": "f067c27bf6476bf3644d929a54daf21d7da15bda",
+     "path": "encoder/encoder_fp16.onnx",
+     "size": 5438983,
+     "chunks": [
+      "92cddc0e51d0f0e416aa6486056541155354363f2ebb351c5fd91a3fffc33eb9"
+     ]
+    },
+    {
+     "role": "encoder_fp16.onnx.data",
+     "repo": "Lucasgitguy-co/Unlimited-Vector-ONNX",
+     "revision": "f067c27bf6476bf3644d929a54daf21d7da15bda",
+     "path": "encoder/encoder_fp16.onnx.data",
+     "size": 823182332,
+     "chunks": [
+      "18608b697fea9a8151de9cf077c158ef3dffa044e1f66ac50945a13f87d40d34",
+      "e6bdcef48c4b1e8ff0dc902d54be03d0edaa1f0fb64a1d73773abafb5a4a1e5e",
+      "01f25ca1d068df97ee812097df8575c0243ad6c887dedf12dc9b45c2ca14d262",
+      "441e91fe5bb148892afd5fb6089581b57e73491f2a702d1c9c1ed31aa5e40359",
+      "fa5c98a633abfe1a68c96493095d351325311f3cec497dc7ba290ee14ed3f988",
+      "343422d393d6121e26ba2eb03fcf7cf8e6ca895826c1ef7e0a5893cfcbcd5153",
+      "24eff79db1b71b6481fe04c0cd9e3d24ba48c5e316d8037bc6c9e99fcff82ed3",
+      "502b7c7d2eb955691b8b298134b96d4750d9a3edcebffd782fec8f30e3c14ab7",
+      "4bd84b16e2e809c2df45c442c78cba4f49218ef5cfe3faac498ebe0f068e8be3",
+      "88f941bd2ff00ea0434f8e7b93f2e15c659212ef584c7608f815a26c1b095240",
+      "1a8f2dab5c44f039905fca2ce6b8b94aea290f9eafdf3cd17764e05291ee0c0a",
+      "5ea44204f25e9ba673f0580537543cb9a59c5acfec057f1147432f5a6ef2334a",
+      "035d10606d8266d3642519de30089c6876363714dddc09aff1e8d2e8da5beda4"
+     ]
+    },
+    {
+     "role": "decoder.onnx",
+     "repo": "Lucasgitguy-co/Unlimited-Vector-ONNX",
+     "revision": "f067c27bf6476bf3644d929a54daf21d7da15bda",
+     "path": "decoder/decoder.onnx",
+     "size": 847223,
+     "chunks": [
+      "9832ebfc304159b7ffba4ad8f74c86126fb022c39594ab97d399d15aee8cf4d2"
+     ]
+    },
+    {
+     "role": "decoder.onnx.data0",
+     "repo": "Lucasgitguy-co/Unlimited-Vector-ONNX",
+     "revision": "f067c27bf6476bf3644d929a54daf21d7da15bda",
+     "path": "decoder/decoder.onnx.data0",
+     "size": 923776000,
+     "chunks": [
+      "ae04e5676228dc84de9f98136106f38328b63a6d77ccb7b86ea83428ebc46c7a",
+      "c3adeaab71708a04ab231ce76738b19bc7b2fb9cc407a439b8432e0a0575fdd8",
+      "49f20e0d1ad43d5118163e3fd04f5b34d274e9a1e18a2b58188417595a862fd3",
+      "28a834659723a6eaee7be9b5e02f2efc78a08a3e0599dc7f76911ba660971093",
+      "c504265b90dcef8629346c0819f880bb255df9c78aff365f7ce6333e27ea3fd1",
+      "f8bb3545c288f89b46c8b89ccec1b1cee2cdb1f3b86466c7ecc0dcd7c2f2ad48",
+      "12d07990bdae4f0382975b77ed4bebc8f65f15e5d0ddae587f59a5f342bfb423",
+      "3c06ca9bc0035e5fa9226338ae60c3b90ce996c3ddcfe15433968e660512f5ee",
+      "d364c07767a8b464c9e27f8bb1999fdcf9c9165b44dd8715cd27c5a23a6ebb0a",
+      "89250b16cb350a9c18e4f44b3fe89047b8a20ec519f1e8f55374388be181d409",
+      "c4fe2bad16b2885dd37e57f996234484ac928c926e2c42794862c5526a548fc4",
+      "4eedcafcdaf65095df2cb17a2af49fc709813459a987a30c5b2f2cdab068e0e3",
+      "d4fe3403b675f11883cb5183711992b939f4b657b975cb7eeaaccbaa61591efd",
+      "98577a8e760f60000d7d660102be54c8724693627d00d15975b220dff9f08ca0"
+     ]
+    },
+    {
+     "role": "decoder.onnx.data1",
+     "repo": "Lucasgitguy-co/Unlimited-Vector-ONNX",
+     "revision": "f067c27bf6476bf3644d929a54daf21d7da15bda",
+     "path": "decoder/decoder.onnx.data1",
+     "size": 850385920,
+     "chunks": [
+      "2e4995c9b3e0957d3604f94c9b671a7a37c3bef87430af1bd7fcfcea5eb4978d",
+      "438a3ed5d8c8e6eb7c0c39ec06305f0adad02d45a8a7b2ec628b25aa3eb35dca",
+      "2037f190c15069752aa483509e41ffcbfb9b6572cd63cbe72407fe82acfe4357",
+      "6968e98b964d6814df1e0d3c9dbf4e37513456cf4967c1c3bca0846ba63a836d",
+      "bec7d37a1b003fe2de071620276783375f33074ef8ce457c3dcf5db278624d28",
+      "a117792e16fa5f9468027c6391b575efe59643399944a88f67d253fb43a3a451",
+      "29200e7fe1e5c22e3214df5b41b8cf40e1ab541cd7ea8998278e8550c332d43c",
+      "d9d9cadc122805d906075f0d409e3c97405762d2ca7d52c87877b11aebe03fcc",
+      "7d8945ae909cdd6d3bbc43eec205437b7fb252388280957bd4f2a223d20fb324",
+      "1f77b22dc44e07ecd9aca2302b65c89dd4c581dcac11168b1d7f3153e3cf8f4a",
+      "32865382bda8defce18859c14215b8a1f554a75dd7533890024cdacb0e47ae30",
+      "bc8040a662c8c74afa116474ef6cc1efe87fd83ad5d9b656b420097c80e43fe6",
+      "ae4581dc080a500c0b76aac4611f0e368ba399cb8db033e478ea5bff28c6b09c"
+     ]
+    },
+    {
+     "role": "embed_int8.bin",
+     "repo": "Lucasgitguy-co/Unlimited-Vector-ONNX",
+     "revision": "f067c27bf6476bf3644d929a54daf21d7da15bda",
+     "path": "decoder/embed_int8.bin",
+     "size": 165478400,
+     "chunks": [
+      "dc9659228ff9e1f4a90aeeca2d305189f8d7d45535c03faea4f349ad32d91212",
+      "cb8f160d8c3403c52a5ad4e3630f7ca5def0a903bbd326e429166072f7226d01",
+      "eb18d6fa6bf1230064dbb7350835f2be6e3424e8c7615eb273e16d839efa655a"
+     ]
+    },
+    {
+     "role": "embed_scales.bin",
+     "repo": "Lucasgitguy-co/Unlimited-Vector-ONNX",
+     "revision": "f067c27bf6476bf3644d929a54daf21d7da15bda",
+     "path": "decoder/embed_scales.bin",
+     "size": 517120,
+     "chunks": [
+      "6bb86e10e018596714b01de53542864d6c73dc0e4f24a765eeb41bae26f0d544"
+     ]
+    },
+    {
+     "role": "vocab.json",
+     "repo": "Lucasgitguy-co/Unlimited-Vector-ONNX",
+     "revision": "f067c27bf6476bf3644d929a54daf21d7da15bda",
+     "path": "decoder/vocab.json",
+     "size": 1810626,
+     "chunks": [
+      "5565caacc0847d7dd81b7aa16ac3eba22e627bac8bd95d785cdb07c29656cf64"
+     ]
+    },
+    {
+     "role": "chart_encoder.onnx",
+     "repo": "Lucasgitguy-co/Unlimited-Vector-ONNX",
+     "revision": "f067c27bf6476bf3644d929a54daf21d7da15bda",
+     "path": "chart/chart_encoder.onnx",
+     "size": 2409155,
+     "chunks": [
+      "4a99d09a49bf0b916c7e5fe6ce0ecd45bc2e4625570f07cbc59c7beb68b4babc"
+     ]
+    },
+    {
+     "role": "chart_encoder.onnx.data",
+     "repo": "Lucasgitguy-co/Unlimited-Vector-ONNX",
+     "revision": "f067c27bf6476bf3644d929a54daf21d7da15bda",
+     "path": "chart/chart_encoder.onnx.data",
+     "size": 803034632,
+     "chunks": [
+      "d24184c888cc315e1b2b8e1262238524bfcecfc46e77b372f932b731f60055d7",
+      "389591c512b5dad0bd9d157f70c8ad81073adf7083b5517576a1f549b5c48b1c",
+      "6e6316bde7c274f6d0e697d944a8a01ae0b91ca33df6b6980095af05bb261490",
+      "4703e1a53ddf3d0e9f2eda41e67abb2d1c9af73358930563e27c2889b6d4d5ce",
+      "37043d2ef84e63434aae26c7f0996fe15277cb85f7870d53256f2455d76fb778",
+      "e5ade843dc259728d9abd82230c25069dd07031ed6758a89cab8ceb784cf381d",
+      "cc6f8fe532c171e4c647df91bff46f0f7be3100df815d71584a38228c9b14f29",
+      "d97316a9908df0664391cc14505a206e5289b5b426777e8ec9a8f67fd72eb761",
+      "8a60839f616aecf59b711102a9f1f8b8652d076d3ed15eacb8c2836e1309536d",
+      "2d3a02fc9730fc88f61df9f8ca12a37564a31fc857583320efdd167bad47bade",
+      "f24d48cf1988281ae59b95af981375d57850101876f32089b273fc85d90d8d9a",
+      "5adb9bcc95631af71a6c5afa52f69853c4ec2c4960dc534c69576303e0869fb8"
+     ]
+    },
+    {
+     "role": "chart_offset.onnx",
+     "repo": "Lucasgitguy-co/Unlimited-Vector-ONNX",
+     "revision": "f067c27bf6476bf3644d929a54daf21d7da15bda",
+     "path": "chart/chart_offset.onnx",
+     "size": 25865,
+     "chunks": [
+      "918d7d7ec00bbc47881bbef835d3219ece9a63035e244102a2014b7b013f5234"
+     ]
+    }
+   ]
   }
  }
 }

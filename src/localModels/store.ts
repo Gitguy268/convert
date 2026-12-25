@@ -42,8 +42,15 @@ async function folder(id: ModelId, create = false) {
   return models.getDirectoryHandle(id, { create });
 }
 
-/** The name a file has in OPFS: its role, so files the reader picked fit the same place. */
-const stored = (file: ModelFile) => `${file.role}.gguf`;
+/**
+ * The name a file has in OPFS: its role, so files the reader picked fit the same place. ONNX
+ * models (several graphs and weight files) use the file name itself as the role.
+ */
+const stored = (file: ModelFile) => (file.role.includes(".") ? file.role : `${file.role}.gguf`);
+
+/** Whether the reader can bring a model's files from disk instead (only GGUF models). */
+export const takesOwnFiles = (id: ModelId) =>
+  MODELS[id].files.every((f) => f.path.endsWith(".gguf"));
 
 const COMPLETE = "complete.json";
 
@@ -210,6 +217,15 @@ export async function modelFiles(id: ModelId): Promise<{ files: File[]; lora: bo
     }
   }
   return { files, lora };
+}
+
+/** One file of a model kept in OPFS, by its role (for ONNX models, its file name). */
+export async function modelFile(id: ModelId, role: string): Promise<File> {
+  try {
+    return await (await (await folder(id)).getFileHandle(role)).getFile();
+  } catch {
+    throw new Error(`The ${MODELS[id].label} files are not in this browser.`);
+  }
 }
 
 /** Removes a model from this browser. */

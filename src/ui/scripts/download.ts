@@ -31,7 +31,10 @@ export async function downloadFiles(
 ) {
   if (mode === "separate") {
     for (const file of files) {
-      saveBlob(new Blob([file.bytes], { type: mime }), filePath(file).replaceAll("/", "_"));
+      saveBlob(
+        new Blob([file.blob ?? file.bytes], { type: mime }),
+        filePath(file).replaceAll("/", "_"),
+      );
     }
     return;
   }
@@ -39,13 +42,16 @@ export async function downloadFiles(
   // both refuse or overwrite a second entry with the same name; folders stay
   const paths = uniqueNames(files.map((file) => filePath(file)));
   if (mode === "zip") {
-    const { ZipWriter, BlobWriter, Uint8ArrayReader } = await import("@zip.js/zip.js");
+    const { ZipWriter, BlobWriter, BlobReader, Uint8ArrayReader } = await import("@zip.js/zip.js");
     const writer = new ZipWriter(
       new BlobWriter("application/zip"),
       password ? { password, encryptionStrength: 3 } : {},
     );
     for (const [i, file] of files.entries()) {
-      await writer.add(paths[i], new Uint8ArrayReader(file.bytes));
+      await writer.add(
+        paths[i],
+        file.blob ? new BlobReader(file.blob) : new Uint8ArrayReader(file.bytes),
+      );
     }
     saveBlob(await writer.close(), `${archiveName}.zip`);
   } else {
@@ -55,6 +61,15 @@ export async function downloadFiles(
   }
 }
 
-/** A password only fits in a zip; otherwise the number of files decides. */
-export const preferredMode = (count: number, password: string): DownloadMode =>
-  password ? "zip" : defaultDownloadMode(count);
+/**
+ * A password only fits in a zip. Files kept on disk for their size are saved one by one, which
+ * copies nothing; otherwise the number of files decides.
+ */
+export function preferredMode(files: FileData[], password: string): DownloadMode {
+  if (password) return "zip";
+  return files.some((file) => file.blob) ? "separate" : defaultDownloadMode(files.length);
+}
+
+/** nanotar builds a tar in memory, so a large file can't go into one. */
+export const downloadModes = (files: FileData[]): DownloadMode[] =>
+  files.some((file) => file.blob) ? ["separate", "zip"] : ["separate", "zip", "tar"];

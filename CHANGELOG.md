@@ -5,6 +5,13 @@ All notable changes to this project are recorded here. The format follows
 
 ## [Unreleased]
 
+### Files over 2 GB (2026-11-29)
+
+- From 1 GiB on, a file is passed on as a `Blob` instead of being read into memory (`src/common/largeFiles.ts`, `FileData.blob`). Only handlers marked `streams` get one, in a single step (`convertStreaming` in `src/main.ts`).
+- FFmpeg reads the blob slice by slice through its own filesystem nodes and writes the output to the origin private file system (`src/handlers/FFmpeg.ts`). mediabunny uses `BlobSource` and `StreamTarget` (`src/handlers/mediabunny.ts`). The FFmpeg build is unchanged.
+- Large results are saved one by one, and stored ones are cleared on the next visit.
+- Tests: `test/largeFiles.test.ts`.
+
 ### Synced with upstream (2026-11-29)
 
 Merged p2r3/convert up to `cf5ba98` (19 upstream commits): a result window that stays open with pause, discard and save, abortable long-running handlers, type-aware lints, handler options keyed by handler, and a sweep of handler fixes.

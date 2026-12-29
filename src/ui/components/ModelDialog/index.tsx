@@ -70,6 +70,15 @@ function ModelDialog({ id, onDone }: { id: ModelId; onDone: (ready: boolean) => 
         </a>
         , checked, and kept in this browser for next time.
       </p>
+      {model.terms && (
+        <p>
+          {model.terms.text}{" "}
+          <a href={model.terms.url} target="_blank" rel="noreferrer">
+            Read the licence
+          </a>
+          . By downloading or using it you accept those terms.
+        </p>
+      )}
       {busy ? (
         <>
           <progress max={100} value={percent} aria-label="Download progress" />
@@ -91,7 +100,7 @@ function ModelDialog({ id, onDone }: { id: ModelId; onDone: (ready: boolean) => 
           )}
           <div className="model-dialog-buttons">
             <button type="button" className="model-dialog-primary" onClick={download}>
-              Download {formatFileSize(modelSize(id))}
+              {model.terms ? "Accept and download" : "Download"} {formatFileSize(modelSize(id))}
             </button>
             {takesOwnFiles(id) && (
               <button type="button" onClick={() => picker.current?.click()}>
@@ -104,7 +113,10 @@ function ModelDialog({ id, onDone }: { id: ModelId; onDone: (ready: boolean) => 
           </div>
           {takesOwnFiles(id) && (
             <p className="model-dialog-note">
-              Your own files: pick the GGUF model and its mmproj projector together
+              Your own files: pick the GGUF model
+              {model.files.some((f) => f.role === "mmproj")
+                ? " and its mmproj projector together"
+                : ""}
               {model.files.some((f) => f.role === "lora") ? " (and the LoRA, if you have it)" : ""}.
             </p>
           )}
@@ -132,7 +144,8 @@ export async function ensureModel(id: ModelId): Promise<boolean> {
     PopupData.value = {
       dismissible: false,
       className: "model-dialog-popup",
-      contents: <ModelDialog id={id} onDone={finish} />,
+      // by its key, or a second model's dialog would open with the first one's finished download
+      contents: <ModelDialog key={id} id={id} onDone={finish} />,
     };
     openPopup();
     // closed some other way (it can't be by Escape or a click outside, but be safe)

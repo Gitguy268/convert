@@ -79,11 +79,13 @@ export async function ask(
     signal,
     onProgress = () => {},
     penalties = false,
+    stop,
   }: {
     maxTokens?: number;
     signal?: AbortSignal;
     onProgress?: (m: string) => void;
     penalties?: boolean;
+    stop?: string[];
   } = {},
 ): Promise<string> {
   // one load at a time: two tools started together would load two models
@@ -100,6 +102,7 @@ export async function ask(
     // small models loop on lists of numbers without these (receipts); a transcript keeps its
     // repeated words, so it goes without
     ...(penalties && { repeat_penalty: 1.15, dry_multiplier: 0.8 }),
+    ...(stop && { stop }),
     abortSignal: signal,
   });
   signal?.throwIfAborted();

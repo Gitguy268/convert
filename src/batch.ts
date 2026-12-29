@@ -200,7 +200,7 @@ function mediaToolsFor(from: FileFormat, sameTypeCount: number, hasWebGpu: boole
       "contact-sheet",
       ...(hasWebGpu ? ["upscaled-film", "upscaled-animation"] : []),
       "metadata",
-      ...(SPEECH_FILES.includes(from.mime) ? ["transcript-srt"] : []),
+      ...(SPEECH_FILES.includes(from.mime) ? ["video-subtitled", "transcript-srt"] : []),
     ];
   }
   if (categories.includes(Category.IMAGE) && !categories.includes(Category.VECTOR)) {
@@ -209,7 +209,7 @@ function mediaToolsFor(from: FileFormat, sameTypeCount: number, hasWebGpu: boole
     return [
       "ocr",
       "nobg",
-      ...(hasWebGpu ? ["upscaled-photo", "upscaled-drawing"] : []),
+      ...(hasWebGpu ? ["upscaled-photo", "upscaled-drawing", "upscaled-general"] : []),
       "favicon",
       "framed",
       "halftone",

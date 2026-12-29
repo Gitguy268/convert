@@ -304,6 +304,231 @@
      ]
     }
    ]
+  },
+  "cohere": {
+   "label": "Cohere Transcribe 2 Nano",
+   "licence": "Apache-2.0",
+   "files": [
+    {
+     "role": "encoder_model_q4.onnx",
+     "repo": "onnx-community/cohere-transcribe-2.0-nano-ONNX",
+     "revision": "772ddbc4c50b683b944afd58dc48e1bbc9040797",
+     "path": "onnx/encoder_model_q4.onnx",
+     "size": 963817,
+     "chunks": [
+      "785079b9d128be0c60875457f9d532d54a3877f9872a508618951c5806341030"
+     ]
+    },
+    {
+     "role": "encoder_model_q4.onnx_data",
+     "repo": "onnx-community/cohere-transcribe-2.0-nano-ONNX",
+     "revision": "772ddbc4c50b683b944afd58dc48e1bbc9040797",
+     "path": "onnx/encoder_model_q4.onnx_data",
+     "size": 423022036,
+     "chunks": [
+      "925615e7865f849f7bdbca49c179004ba7d102acfd391cc8526a4b6907bbe13b",
+      "f0d1031128430c40d3d53581c49e03c12eddd8d65f6e1e2dbe2e646ff1e29fc8",
+      "ee074eb655223d2f4a8a683e31338428849aeccb127cb2f85c88e897a6dcbbbe",
+      "af78ff90dac37a8aa03db8be039e0dfdafa8d8c3602306a7a83809d4cd47b55d",
+      "0e4eceb9db9b6bc308438210191dea12f56d7e0ea86b3ead09ed430b4f4aded9",
+      "390e60ce4e31c93e17a4758f0eda14765dffa70f4da2652d7c60b5ad0e011e50",
+      "c593e0bd91da390714c0232a3c5eb1e104ec83e090f7373b382fb60233706dcb"
+     ]
+    },
+    {
+     "role": "decoder_model_merged_q4.onnx",
+     "repo": "onnx-community/cohere-transcribe-2.0-nano-ONNX",
+     "revision": "772ddbc4c50b683b944afd58dc48e1bbc9040797",
+     "path": "onnx/decoder_model_merged_q4.onnx",
+     "size": 231730,
+     "chunks": [
+      "4cfefda868de8c21a6dc61f1b02866fa9a6a2a6adc665f3fa2ed7d7d4aae2a87"
+     ]
+    },
+    {
+     "role": "decoder_model_merged_q4.onnx_data",
+     "repo": "onnx-community/cohere-transcribe-2.0-nano-ONNX",
+     "revision": "772ddbc4c50b683b944afd58dc48e1bbc9040797",
+     "path": "onnx/decoder_model_merged_q4.onnx_data",
+     "size": 119590912,
+     "chunks": [
+      "cf28eb198d8a6427c1375c89b076bdb8c610d2627cbf912d360484d1cf36d17a",
+      "cd141a3c4e7bd00c297a95cb4a67e7ee2ef6dcc981c7faec8be2453a497517f8"
+     ]
+    },
+    {
+     "role": "config.json",
+     "repo": "onnx-community/cohere-transcribe-2.0-nano-ONNX",
+     "revision": "772ddbc4c50b683b944afd58dc48e1bbc9040797",
+     "path": "config.json",
+     "size": 2312,
+     "chunks": [
+      "4d9f603b73edac55973388bf1bbca680b5d1b9f10a600c894cfb928afef840d6"
+     ]
+    },
+    {
+     "role": "generation_config.json",
+     "repo": "onnx-community/cohere-transcribe-2.0-nano-ONNX",
+     "revision": "772ddbc4c50b683b944afd58dc48e1bbc9040797",
+     "path": "generation_config.json",
+     "size": 250,
+     "chunks": [
+      "66f1c7bee7c16a0ec29b660a9c178693aa3aebc527b5b49491eae5485f947bf4"
+     ]
+    },
+    {
+     "role": "preprocessor_config.json",
+     "repo": "onnx-community/cohere-transcribe-2.0-nano-ONNX",
+     "revision": "772ddbc4c50b683b944afd58dc48e1bbc9040797",
+     "path": "preprocessor_config.json",
+     "size": 393,
+     "chunks": [
+      "e4ba22a863a955dedbb99f1aa6ef3e662b38ba9392c331f3827eb9921ab0a2f1"
+     ]
+    },
+    {
+     "role": "processor_config.json",
+     "repo": "onnx-community/cohere-transcribe-2.0-nano-ONNX",
+     "revision": "772ddbc4c50b683b944afd58dc48e1bbc9040797",
+     "path": "processor_config.json",
+     "size": 1187,
+     "chunks": [
+      "c6b8badb39b4621af0348edf9c2fca088ff178d8b6e664933c5023ced493b773"
+     ]
+    },
+    {
+     "role": "tokenizer.json",
+     "repo": "onnx-community/cohere-transcribe-2.0-nano-ONNX",
+     "revision": "772ddbc4c50b683b944afd58dc48e1bbc9040797",
+     "path": "tokenizer.json",
+     "size": 1816684,
+     "chunks": [
+      "e1d0e811976d86979b8d4320d26b52c626b45588b1d9bb39846613bdb054fee5"
+     ]
+    },
+    {
+     "role": "tokenizer_config.json",
+     "repo": "onnx-community/cohere-transcribe-2.0-nano-ONNX",
+     "revision": "772ddbc4c50b683b944afd58dc48e1bbc9040797",
+     "path": "tokenizer_config.json",
+     "size": 4238,
+     "chunks": [
+      "9acb489676f6933e83f121cb0974d1f055b283dca5b7bf7c99cc647c7942abc3"
+     ]
+    },
+    {
+     "role": "alignment_tokenizer.json",
+     "repo": "onnx-community/cohere-transcribe-2.0-nano-ONNX",
+     "revision": "772ddbc4c50b683b944afd58dc48e1bbc9040797",
+     "path": "alignment_tokenizer/tokenizer.json",
+     "size": 1640211,
+     "chunks": [
+      "408e25243b93fe1e1bf62eb77bc2dece0e969f2a9175d95b0b0ba98aaea40801"
+     ]
+    },
+    {
+     "role": "alignment_tokenizer_config.json",
+     "repo": "onnx-community/cohere-transcribe-2.0-nano-ONNX",
+     "revision": "772ddbc4c50b683b944afd58dc48e1bbc9040797",
+     "path": "alignment_tokenizer/tokenizer_config.json",
+     "size": 269,
+     "chunks": [
+      "0c661b8af99274bf302673793b8e85ae90050d330a8be42cf121f61c64c75f68"
+     ]
+    }
+   ]
+  },
+  "plamo": {
+   "label": "PLaMo 3 Translate 0.8B",
+   "licence": "PLaMo Community License",
+   "terms": {
+    "text": "Built with PLaMo. The model is free for personal and other non-commercial use. Commercial use has conditions, such as registering with Preferred Networks first.",
+    "url": "https://huggingface.co/pfnet/plamo-3-translate-0.8b-GGUF/blob/437115d67f543bcf630eac1cdc0735f8cdee4b2e/LICENSE/en"
+   },
+   "files": [
+    {
+     "role": "model",
+     "repo": "pfnet/plamo-3-translate-0.8b-GGUF",
+     "revision": "437115d67f543bcf630eac1cdc0735f8cdee4b2e",
+     "path": "plamo-3-translate-0.8b-Q4_K_M.gguf",
+     "size": 573126848,
+     "chunks": [
+      "37beffc821ef9f70caf7dfa8e3c353bed7fced278c57654e6e9f38a3e7c65be0",
+      "5ccd213e618c16198fc7c6c7153e582cacaa3c0031f7fe13033b184cdd3bfbeb",
+      "d82f034a565c09e63ddc5fda5e6bfee2a20918bdab201993734a238bf92599a9",
+      "25db4049cb41844e0b90c6f88e7952a1a5cb773b12fd5b8be07364865df91be0",
+      "c7b32cfb979f5aaf899ddb359233c94f73453e6646a669c53ddcb6c7d04df540",
+      "68b81e159df9db1080bd3450e2fbe1cb4966225330a84a70e1093f1a87d9dad9",
+      "91e53e8f87683f516216473a49172ade57299066432b3ff20ea82d71a93425ee",
+      "c169736afa1f0e6bf372c3a6d0d1d62e4cca3e79250f32b6adcdd07bdbcdf879",
+      "717c7af5f59b64dab9c7c7bc8b6105fcd37b30af8d3d8e85c4b73e4a0c052d82"
+     ]
+    }
+   ]
+  },
+  "upscaleGeneral": {
+   "label": "Real-ESRGAN General v3, RePixel's model for photos",
+   "licence": "BSD-3-Clause",
+   "files": [
+    {
+     "role": "general-4x.onnx",
+     "repo": "Lucasgitguy-co/upscalers-ONNX",
+     "revision": "1c5e80f6197155125f6e6d2a0ff6ec85541563a7",
+     "path": "general-4x.onnx",
+     "size": 4866398,
+     "chunks": [
+      "276c2ffb591344c360d4a0ea1432dab104d28c556b23b8d48aa0df55ba9ba415"
+     ]
+    }
+   ]
+  },
+  "upscaleWebPhoto": {
+   "label": "4xNomosWebPhoto RealPLKSR by Philip Hofmann, RePixel's model for web photos",
+   "licence": "CC-BY-4.0",
+   "files": [
+    {
+     "role": "web-photo-4x.onnx",
+     "repo": "Lucasgitguy-co/upscalers-ONNX",
+     "revision": "1c5e80f6197155125f6e6d2a0ff6ec85541563a7",
+     "path": "web-photo-4x.onnx",
+     "size": 29902628,
+     "chunks": [
+      "d5090f61f1a1b241bebfed7c9757cd3066b7f3152c386f06df4ea1100737bad6"
+     ]
+    }
+   ]
+  },
+  "upscaleArt": {
+   "label": "Real-ESRGAN Anime v3, RePixel's model for art",
+   "licence": "BSD-3-Clause",
+   "files": [
+    {
+     "role": "art-4x.onnx",
+     "repo": "Lucasgitguy-co/upscalers-ONNX",
+     "revision": "1c5e80f6197155125f6e6d2a0ff6ec85541563a7",
+     "path": "art-4x.onnx",
+     "size": 2492878,
+     "chunks": [
+      "c841f1606a7f0a01f9e279be719961fb5bf06d0b516d4ca7792db35bfb29aee5"
+     ]
+    }
+   ]
+  },
+  "upscaleText": {
+   "label": "2x Text2HD RealPLKSR by asterixcool, RePixel's model for text",
+   "licence": "CC-BY-SA-4.0",
+   "files": [
+    {
+     "role": "text-2x.onnx",
+     "repo": "Lucasgitguy-co/upscalers-ONNX",
+     "revision": "1c5e80f6197155125f6e6d2a0ff6ec85541563a7",
+     "path": "text-2x.onnx",
+     "size": 29819538,
+     "chunks": [
+      "73f367e5c70a0fd3f84313083dddd436f2d7446e889cc6da7e10bd250975301a"
+     ]
+    }
+   ]
   }
  }
 }

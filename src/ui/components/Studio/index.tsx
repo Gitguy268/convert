@@ -4,6 +4,7 @@ import { X } from "lucide-preact";
 
 import type { Cue } from "src/handlers/modelTools";
 import { stripExt } from "src/common";
+import { burnIn } from "src/common/burnIn";
 import StyledButton, { ButtonVariant } from "src/ui/components/StyledButton";
 
 import "./index.css";
@@ -141,54 +142,6 @@ async function peaksOf(
   }
 }
 
-/** Draws the cues on each frame of the video with mediabunny, keeping the sound as it is. */
-async function burnIn(
-  media: File,
-  cues: Cue[],
-  onProgress: (p: number) => void,
-): Promise<Uint8Array> {
-  const mb = await import("mediabunny");
-  const input = new mb.Input({ formats: mb.ALL_FORMATS, source: new mb.BlobSource(media) });
-  const output = new mb.Output({ format: new mb.Mp4OutputFormat(), target: new mb.BufferTarget() });
-  let canvas: OffscreenCanvas | undefined;
-  const conversion = await mb.Conversion.init({
-    input,
-    output,
-    video: (track) => ({
-      processedWidth: track.displayWidth,
-      processedHeight: track.displayHeight,
-      quality: mb.QUALITY_HIGH,
-      process(sample) {
-        canvas ??= new OffscreenCanvas(track.displayWidth, track.displayHeight);
-        const ctx = canvas.getContext("2d")!;
-        sample.draw(ctx, 0, 0, canvas.width, canvas.height);
-        const cue = cues.find((c) => sample.timestamp >= c.start && sample.timestamp < c.end);
-        if (cue) {
-          const size = Math.round(canvas.height / 18);
-          ctx.font = `600 ${size}px system-ui, -apple-system, "Segoe UI", sans-serif`;
-          ctx.textAlign = "center";
-          ctx.textBaseline = "bottom";
-          ctx.lineJoin = "round";
-          ctx.lineWidth = size / 5;
-          ctx.strokeStyle = "rgba(0, 0, 0, 0.85)";
-          ctx.fillStyle = "#fff";
-          const lines = cue.text.split("\n");
-          lines.forEach((line, i) => {
-            const y = canvas!.height - size * 0.9 - (lines.length - 1 - i) * size * 1.2;
-            ctx.strokeText(line, canvas!.width / 2, y, canvas!.width * 0.92);
-            ctx.fillText(line, canvas!.width / 2, y, canvas!.width * 0.92);
-          });
-        }
-        return canvas;
-      },
-    }),
-  });
-  conversion.onProgress = onProgress;
-  await conversion.execute();
-  if (!output.target.buffer) throw new Error("The video could not be written.");
-  return new Uint8Array(output.target.buffer);
-}
-
 function SubtitleEditor({
   name,
   cues: initial,
@@ -323,8 +276,7 @@ function SubtitleEditor({
         cues.toSorted((a, b) => a.start - b.start),
         (p) => setBusy(`Burning in the subtitles... ${Math.round(p * 100)}%`),
       );
-      // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- these bytes are never on shared memory
-      save(bytes as BlobPart, `${stripExt(media.name)}-subtitled.mp4`, "video/mp4");
+      save(bytes, `${stripExt(media.name)}-subtitled.mp4`, "video/mp4");
       setBusy(null);
     } catch (e) {
       setBusy(`Burning in failed: ${e instanceof Error ? e.message : String(e)}`);

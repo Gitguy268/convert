@@ -1,13 +1,16 @@
 import type { FileData, FileFormat, FormatHandler } from "../FormatHandler.ts";
 import { FormatDefinition } from "../FormatHandler.ts";
 import Formats, { Category } from "src/Formats.ts";
+import { NothingToConvertError } from "src/errors.ts";
 import type { ConvertContext } from "src/ui/ProgressStore.ts";
 import { changeExt, encode, stripExt } from "src/common/index.ts";
+import { stringOption, TRANSLATION_LANGUAGES, type ConvertOptions } from "src/Settings.ts";
 import type { ModelId } from "src/localModels/store.ts";
+import type { Word } from "src/localModels/transcribe.ts";
 
 /**
  * The tools that run a language model in the browser (src/localModels): Mermaid from a
- * picture of a diagram, receipts to a spreadsheet, and speech to subtitles. The page asks for
+ * picture of a diagram, receipts to a spreadsheet, and speech to subtitles, translated if asked. The page asks for
  * the model before the conversion starts (src/ui/components/ModelDialog), so these only read it.
  * They run on the page, not in a worker: wllama starts workers of its own.
  */
@@ -48,15 +51,39 @@ export const TRANSCRIPT_VTT = new FormatDefinition(
   Category.TEXT,
 );
 
-/** Which model each output needs. The conversion page reads this to ask for it first. */
-export const MODEL_FOR_FORMAT: Record<string, ModelId> = {
+// its own format, so that a plain route to MP4 never starts a speech model
+export const SUBTITLED_VIDEO = new FormatDefinition(
+  "Video with subtitles burned in (local AI)",
+  "video-subtitled",
+  "mp4",
+  "video/mp4",
+  Category.VIDEO,
+);
+
+/** The outputs that start with writing down what is said. */
+export const SPEECH_OUTPUTS = ["transcript-srt", "transcript-vtt", "video-subtitled"];
+
+/** The outputs that always need the same model. */
+const MODEL_FOR_FORMAT: Record<string, ModelId> = {
   "mermaid-from-image": "mermaid",
   "receipt-csv": "receipt",
   "receipt-json": "receipt",
-  "transcript-srt": "speech",
-  "transcript-vtt": "speech",
   "svg-unlimited-vector": "unlimitedVector",
+  "upscaled-general": "upscaleGeneral",
+  "upscaled-web-photo": "upscaleWebPhoto",
+  "upscaled-art": "upscaleArt",
+  "upscaled-text": "upscaleText",
 };
+
+/** The models an output needs with these settings. The conversion page asks for them first. */
+export function modelsFor(format: string, settings: ConvertOptions = {}): ModelId[] {
+  if (Object.hasOwn(MODEL_FOR_FORMAT, format)) return [MODEL_FOR_FORMAT[format]];
+  if (!SPEECH_OUTPUTS.includes(format)) return [];
+  return [
+    settings.speechModel ? "speech" : "cohere",
+    ...(settings.translateTo ? ["plamo" as const] : []),
+  ];
+}
 
 const PICTURES = [
   Formats.PNG.builder("png").from(),
@@ -197,7 +224,7 @@ export function receiptsCsv(receipts: { name: string; receipt: Receipt }[]): str
 
 export const SAMPLE_RATE = 16000;
 
-/** Decodes the sound of a song or a video into mono at 16 kHz, what Qwen3-ASR hears. */
+/** Decodes the sound of a song or a video into mono at 16 kHz, what both speech models hear. */
 async function decodeAudio(bytes: Uint8Array): Promise<Float32Array> {
   const context = new AudioContext();
   try {
@@ -221,8 +248,8 @@ async function decodeAudio(bytes: Uint8Array): Promise<Float32Array> {
 
 /**
  * Where people speak: stretches of audio louder than the quiet parts of the file, joined across
- * short pauses and cut at the quietest moment when they run longer than `max` seconds. Each
- * becomes one subtitle, since the model gives no timings of its own.
+ * short pauses and cut at the quietest moment when they run longer than `max` seconds. With
+ * Qwen3-ASR each becomes one subtitle, since that model gives no timings of its own.
  */
 export function speechSegments(
   samples: Float32Array,
@@ -278,6 +305,20 @@ export function speechSegments(
   return out.map(([a, b]) => [Math.max(0, a * 0.03 - pad), Math.min(duration, b * 0.03 + pad)]);
 }
 
+/**
+ * Joins neighbouring segments while they fit in `max` seconds together, for a model that times
+ * the words itself: it hears whole sentences, and has more to tell the language by.
+ */
+export function speechWindows(segments: [number, number][], max = 30): [number, number][] {
+  const out: [number, number][] = [];
+  for (const [start, end] of segments) {
+    const last = out.at(-1);
+    if (last && end - last[0] <= max) last[1] = end;
+    else out.push([start, end]);
+  }
+  return out;
+}
+
 /** 16-bit mono WAV, what wllama's audio input takes. */
 export function encodeWav(samples: Float32Array, rate = SAMPLE_RATE): Uint8Array {
   const out = new Uint8Array(44 + samples.length * 2);
@@ -322,19 +363,84 @@ const stamp = (seconds: number, separator: string) => {
   return `${pad(Math.floor(ms / 3600000))}:${pad(Math.floor(ms / 60000) % 60)}:${pad(Math.floor(ms / 1000) % 60)}${separator}${pad(ms % 1000, 3)}`;
 };
 
+// Chinese and Japanese are written without spaces, and their characters are twice as wide
+const WIDE = /[\u3000-\u30ff\u3400-\u9fff\uf900-\ufaff\uff00-\uffef]/;
+const textWidth = (text: string) =>
+  Array.from(text).reduce((n, c) => n + (WIDE.test(c) ? 2 : 1), 0);
+
+/** Words or lines as running text, with no space between two Chinese or Japanese characters. */
+export const joinText = (parts: string[]) =>
+  parts.reduce(
+    (text, part) =>
+      !text || (WIDE.test(text.at(-1)!) && WIDE.test(part[0] ?? ""))
+        ? text + part
+        : `${text} ${part}`,
+    "",
+  );
+
 /** A subtitle's text in at most two lines of about 42 characters, as subtitles are set. */
 export function wrapCue(text: string, width = 42): string {
-  if (text.length <= width) return text;
-  const words = text.split(/\s+/);
-  let best = text;
+  if (textWidth(text) <= width) return text;
+  const line = joinText(text.split(/\s*\n\s*/));
+  const words = line.includes(" ")
+    ? line.split(/(?<=\s)/)
+    : Array.from(
+        new Intl.Segmenter(undefined, { granularity: "word" }).segment(line),
+        (s) => s.segment,
+      );
+  let best = line;
   let bestScore = Infinity;
   for (let i = 1; i < words.length; i++) {
-    const a = words.slice(0, i).join(" ");
-    const b = words.slice(i).join(" ");
-    const score = Math.max(a.length, b.length);
+    if (/^[\p{Pe}\p{Po}]/u.test(words[i]) && !line.includes(" ")) continue; // no line starts with 。
+    const a = words.slice(0, i).join("").trimEnd();
+    const b = words.slice(i).join("");
+    const score = Math.max(textWidth(a), textWidth(b));
     if (score < bestScore) [best, bestScore] = [`${a}\n${b}`, score];
   }
   return best;
+}
+
+const wordsText = (words: Word[]) => joinText(words.map((w) => w.text));
+
+/** What two lines hold, how long a subtitle stays at most, and the pause that ends one. */
+const CUE_WIDTH = 84;
+const CUE_SECONDS = 6;
+const CUE_PAUSE = 0.8;
+
+/**
+ * Subtitles from timed words. One ends at a pause or with its sentence, and a sentence too long
+ * for one is cut after a comma in its second half, or else between two words.
+ */
+export function wordsToCues(words: Word[]): Cue[] {
+  const cues: Cue[] = [];
+  let line: Word[] = [];
+  const flush = (count = line.length) => {
+    const done = line.splice(0, count);
+    if (done.length)
+      cues.push({ start: done[0].start, end: done.at(-1)!.end, text: wordsText(done) });
+  };
+  for (const word of words) {
+    if (line.length) {
+      const last = line.at(-1)!;
+      const ended = /[.!?…。！？؟]["'”’»)\]」』]*$/.test(last.text);
+      // a sentence of one short word ("Yes.") stays with the next one
+      if (word.start - last.end > CUE_PAUSE || (ended && last.end - line[0].start >= 1)) flush();
+      else if (
+        textWidth(wordsText([...line, word])) > CUE_WIDTH ||
+        word.end - line[0].start > CUE_SECONDS
+      ) {
+        const comma = line.findLastIndex((w) => /[,;:،、，；：]$/.test(w.text)) + 1;
+        flush(comma >= line.length / 2 ? comma : line.length);
+      }
+    }
+    line.push(word);
+  }
+  flush();
+  // a subtitle stays for a second at least, if the next one leaves it the time
+  return cues.map((cue, i) => ({
+    ...cue,
+    end: Math.max(cue.end, Math.min(cue.start + 1, cues[i + 1]?.start ?? Infinity)),
+  }));
 }
 
 export const toSrt = (cues: Cue[]) =>
@@ -377,7 +483,9 @@ export function parseCues(text: string): Cue[] {
   return cues;
 }
 
-/** The three model tools. */
+const SUBTITLE_OPTIONS = { translateTo: true, speechModel: true } as const;
+
+/** The model tools. */
 class modelToolsHandler implements FormatHandler {
   public readonly name = "modelTools";
   public supportedFormats = [
@@ -393,8 +501,9 @@ class modelToolsHandler implements FormatHandler {
     MERMAID_FROM_IMAGE.builder("mmd").to(),
     RECEIPT_CSV.builder("csv").to(),
     RECEIPT_JSON.builder("json").to(),
-    TRANSCRIPT_SRT.builder("srt").to(),
-    TRANSCRIPT_VTT.builder("vtt").to(),
+    TRANSCRIPT_SRT.builder("srt").options(SUBTITLE_OPTIONS).to(),
+    TRANSCRIPT_VTT.builder("vtt").options(SUBTITLE_OPTIONS).to(),
+    SUBTITLED_VIDEO.builder("mp4").options(SUBTITLE_OPTIONS).to(),
   ];
   public ready = false;
   public offload = false; // wllama starts its own workers, and the sound is decoded by the page
@@ -481,12 +590,94 @@ class modelToolsHandler implements FormatHandler {
     }
 
     // speech to subtitles
+    if (isPicture) throw new TypeError("Pictures have no speech.");
+    const burned = format === "video-subtitled";
+    if (burned && !inputFormat.mime.startsWith("video/"))
+      throw new TypeError("Subtitles are burned into videos.");
+    const transcripts = stringOption(ctx?.options, "speechModel")
+      ? await this.#hearWithQwen(inputFiles, ctx)
+      : await this.#hearWithCohere(inputFiles, ctx);
+
+    const language = stringOption(ctx?.options, "translateTo");
+    if (language) {
+      for (const [i, file] of inputFiles.entries())
+        transcripts[i] = await this.#translate(transcripts[i], language, file.name, ctx);
+    }
+
     const outputs: FileData[] = [];
-    for (const file of inputFiles) {
+    for (const [i, file] of inputFiles.entries()) {
+      const cues = transcripts[i];
+      if (burned) {
+        await ctx?.checkpoint();
+        const { burnIn } = await import("src/common/burnIn.ts");
+        const bytes = await burnIn(
+          new Blob([file.bytes]),
+          cues.map((cue) => ({ ...cue, text: wrapCue(cue.text) })),
+          (p) => ctx?.progress(`Burning the subtitles into ${file.name}...`, p),
+          ctx?.signal,
+        );
+        await ctx?.checkpoint();
+        outputs.push({ name: changeExt(file.name, "mp4", "-subtitled"), bytes });
+      }
+      const vtt = format === "transcript-vtt";
+      outputs.push({
+        name: changeExt(file.name, vtt ? "vtt" : "srt"),
+        bytes: encode(vtt ? toVtt(cues) : toSrt(cues)),
+      });
+    }
+    return outputs;
+  }
+
+  /** The sound of each file, and where people speak in it. */
+  async *#speech(files: FileData[], ctx?: ConvertContext, max?: number) {
+    for (const file of files) {
       ctx?.progress(`Listening to ${file.name}...`, 0.05);
       const samples = await decodeAudio(file.bytes);
-      const segments = speechSegments(samples);
-      if (!segments.length) throw new Error(`No speech was found in ${file.name}.`);
+      const segments = speechSegments(samples, SAMPLE_RATE, max);
+      if (!segments.length) throw new NothingToConvertError(`No speech was found in ${file.name}.`);
+      yield { file, samples, segments };
+    }
+  }
+
+  /** Cohere Transcribe: it times every word, and tells its 14 languages apart by itself. */
+  async #hearWithCohere(files: FileData[], ctx?: ConvertContext): Promise<Cue[][]> {
+    const { loadTranscriber } = await import("src/localModels/transcribe.ts");
+    ctx?.progress("Loading Cohere Transcribe 2 Nano...", 0);
+    const transcriber = await loadTranscriber();
+    try {
+      const transcripts: Cue[][] = [];
+      for await (const { file, samples, segments } of this.#speech(files, ctx, 30)) {
+        const cues: Cue[] = [];
+        const windows = speechWindows(segments);
+        for (const [i, [start, end]] of windows.entries()) {
+          await ctx?.checkpoint();
+          ctx?.progress(
+            `Transcribing ${file.name}: part ${i + 1} of ${windows.length}`,
+            i / windows.length,
+          );
+          const { text, words } = await transcriber.listen(
+            samples.slice(Math.floor(start * SAMPLE_RATE), Math.ceil(end * SAMPLE_RATE)),
+          );
+          if (words.length) {
+            const timed = wordsToCues(words);
+            cues.push(...timed.map((c) => ({ ...c, start: c.start + start, end: c.end + start })));
+          } else if (text) cues.push({ start, end, text });
+        }
+        if (!cues.length)
+          throw new NothingToConvertError(`No speech was understood in ${file.name}.`);
+        transcripts.push(cues);
+      }
+      return transcripts;
+    } finally {
+      await transcriber.close();
+    }
+  }
+
+  /** Qwen3-ASR: more languages, but one subtitle per stretch of speech. */
+  async #hearWithQwen(files: FileData[], ctx?: ConvertContext): Promise<Cue[][]> {
+    const { ask } = await import("src/localModels/engine.ts");
+    const transcripts: Cue[][] = [];
+    for await (const { file, samples, segments } of this.#speech(files, ctx)) {
       const cues: Cue[] = [];
       for (const [i, [start, end]] of segments.entries()) {
         await ctx?.checkpoint();
@@ -503,20 +694,53 @@ class modelToolsHandler implements FormatHandler {
           [{ role: "user", content: [{ type: "audio", data: encodeWav(part) }] }],
           {
             signal: ctx?.signal,
-            onProgress: progress,
+            onProgress: (message) => ctx?.progress(message, 0),
             maxTokens: 400,
           },
         );
         const text = cleanTranscript(answer);
         if (text) cues.push({ start, end, text });
       }
-      const vtt = format === "transcript-vtt";
-      outputs.push({
-        name: changeExt(file.name, vtt ? "vtt" : "srt"),
-        bytes: encode(vtt ? toVtt(cues) : toSrt(cues)),
-      });
+      transcripts.push(cues);
     }
-    return outputs;
+    return transcripts;
+  }
+
+  /** Each subtitle in another language, at the same time. PLaMo finds out which one it reads. */
+  async #translate(cues: Cue[], language: string, name: string, ctx?: ConvertContext) {
+    const { ask } = await import("src/localModels/engine.ts");
+    // PLaMo's own markers, which its chat template refuses in a text
+    const sources = cues.map((cue) => cue.text.replaceAll("<|plamo:", ""));
+    const translated: Cue[] = [];
+    for (const [i, cue] of cues.entries()) {
+      await ctx?.checkpoint();
+      ctx?.progress(
+        `Translating ${name} to ${language}: ${i + 1} of ${cues.length}`,
+        i / cues.length,
+      );
+      // the two subtitles before it, since a sentence often runs on from one into the next
+      const before = sources.slice(Math.max(0, i - 2), i).join(" ");
+      const answer = await ask(
+        "plamo",
+        [
+          {
+            role: "system",
+            content:
+              `[plamo-translate]\ntarget_lang=${TRANSLATION_LANGUAGES[language]}` +
+              (before && `\n---\n${before}`),
+          },
+          { role: "user", content: sources[i] },
+        ],
+        {
+          signal: ctx?.signal,
+          onProgress: (message) => ctx?.progress(message, 0),
+          stop: ["<|plamo:tag|>", "<|plamo:bos|>"],
+        },
+      );
+      if (!answer.trim()) ctx?.log(`Subtitle ${i + 1} of ${name} could not be translated.`);
+      translated.push({ ...cue, text: answer.trim() || cue.text });
+    }
+    return translated;
   }
 }
 

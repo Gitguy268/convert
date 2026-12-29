@@ -166,6 +166,7 @@ test("toolsFor offers the tools that fit the input", () => {
     "nobg",
     "upscaled-photo",
     "upscaled-drawing",
+    "upscaled-general",
     ...pictureTools,
     "svg-unlimited-vector",
     "age",
@@ -176,6 +177,7 @@ test("toolsFor offers the tools that fit the input", () => {
     "upscaled-film",
     "upscaled-animation",
     "metadata",
+    "video-subtitled",
     "transcript-srt",
     "age",
   ]);
@@ -237,6 +239,7 @@ test("toolsFor leaves out what cannot work: merging one PDF, upscaling without W
   expect(toolsFor(Formats.MP4.builder("mp4").from(), 1, false)).toEqual([
     "contact-sheet",
     "metadata",
+    "video-subtitled",
     "transcript-srt",
     "age",
   ]);

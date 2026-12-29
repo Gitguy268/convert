@@ -24,7 +24,7 @@ import {
 } from "src/batch";
 import { stripExt } from "src/common";
 import { describeFound, findMetadata } from "src/handlers/stripMetadata";
-import { MODEL_FOR_FORMAT, parseCues } from "src/handlers/modelTools";
+import { modelsFor, parseCues, SPEECH_OUTPUTS } from "src/handlers/modelTools";
 import { Studio, type StudioState } from "src/ui/components/Studio";
 import { decode } from "src/common";
 import { ensureModel } from "src/ui/components/ModelDialog";
@@ -139,6 +139,7 @@ const TOOLS: Record<string, { label: string; icon: preact.JSX.Element }> = {
   nobg: { label: "Remove background", icon: <Eraser size={14} /> },
   "upscaled-photo": { label: "Upscale photo 2×", icon: <ImageUpscale size={14} /> },
   "upscaled-drawing": { label: "Upscale drawing 2×", icon: <ImageUpscale size={14} /> },
+  "upscaled-general": { label: "Upscale photo 4×", icon: <ImageUpscale size={14} /> },
   "upscaled-film": { label: "Upscale film 2×", icon: <ImageUpscale size={14} /> },
   "upscaled-animation": { label: "Upscale animation 2×", icon: <ImageUpscale size={14} /> },
   "pdf-pages": { label: "Split into pages", icon: <Scissors size={14} /> },
@@ -173,6 +174,7 @@ const TOOLS: Record<string, { label: string; icon: preact.JSX.Element }> = {
   "mermaid-from-image": { label: "Diagram to Mermaid (AI)", icon: <Workflow size={14} /> },
   "receipt-csv": { label: "Receipt to CSV (AI)", icon: <ReceiptText size={14} /> },
   "svg-unlimited-vector": { label: "Redraw as SVG (AI)", icon: <PenTool size={14} /> },
+  "video-subtitled": { label: "Subtitled video (AI)", icon: <Captions size={14} /> },
   "transcript-srt": { label: "Subtitles (AI)", icon: <Captions size={14} /> },
   "mesh-3d-glb": { label: "3D model", icon: <Box size={14} /> },
   "mesh-3d-stl": { label: "3D print (STL)", icon: <Box size={14} /> },
@@ -188,12 +190,13 @@ const isTimed = (format: FileFormat) => {
   );
 };
 
-/** Tools that can't run without one setting, so picking them opens the settings. */
+/** Tools that can't run without one setting, or that few would guess have it: picking them opens the settings. */
 const NEEDS_SETTING: Record<string, string> = {
   age: "passphrase",
   "age-opened": "passphrase",
   "pdf-redacted": "redact",
   "pdf-signed": "signature",
+  "video-subtitled": "translateTo",
 };
 
 function countAvailableFormats(
@@ -383,7 +386,7 @@ export default function Conversion() {
       );
       setConverting(groups[0]);
       // the model tools ask for their model first, once (src/ui/components/ModelDialog)
-      for (const model of new Set(groups.flatMap((g) => MODEL_FOR_FORMAT[g.to[0].format] ?? []))) {
+      for (const model of new Set(groups.flatMap((g) => modelsFor(g.to[0].format, settings)))) {
         if (!(await ensureModel(model))) {
           // declined: back to the choice of formats, there is nothing to resume
           handleDiscard();
@@ -459,8 +462,10 @@ export default function Conversion() {
         if (toFormat.format === "mermaid-from-image") {
           for (const file of output.files)
             editable.push({ kind: "mermaid", name: file.name, text: decode(file.bytes) });
-        } else if (toFormat.format.startsWith("transcript-")) {
-          for (const [i, file] of output.files.entries()) {
+        } else if (SPEECH_OUTPUTS.includes(toFormat.format)) {
+          // a subtitled video comes with its subtitles next to it
+          const subtitles = output.files.filter((file) => /\.(srt|vtt)$/.test(file.name));
+          for (const [i, file] of subtitles.entries()) {
             editable.push({
               kind: "subtitles",
               name: file.name,
@@ -470,7 +475,9 @@ export default function Conversion() {
           }
         }
         // set here, not earlier, so a group that failed can't label another group's file
-        outputMime = toFormat.mime;
+        // and it is not of one kind when a video comes with its subtitles
+        outputMime =
+          toFormat.format === "video-subtitled" ? "application/octet-stream" : toFormat.mime;
 
         let line = `${label}: via ${output.path.map((c) => c.format.format).join(" → ")}.`;
         // what was in the pictures, above all where they were taken, is the point of the tool
@@ -698,7 +705,7 @@ export default function Conversion() {
                         setSetting("copyStreams", true);
                         SettingsPanelOpen.value = true;
                       }
-                      // these tools do nothing without a setting: show where it goes
+                      // show where the setting of these tools goes
                       const needs = NEEDS_SETTING[id];
                       if (!selected && needs && !ConversionSettings.value[needs]) {
                         SettingsPanelOpen.value = true;

@@ -184,6 +184,13 @@ silk-screen-halftone (MIT), Copyright (c) 2026 ToolKnit
                                         https://github.com/ZihangDong/silk-screen-halftone
   "Halftone print". src/handlers/halftone/engine.ts is ported from it, with
   its licence text at the top and the changes listed there.
+YuNet face detection model (MIT), Copyright (c) 2020 Shiqi Yu
+                                        https://huggingface.co/opencv/face_detection_yunet
+  Finding faces for "PNG with faces blurred". It is fetched at build time, see
+  recipe/requirements.config.ts.
+UniFace (MIT), Copyright (c) 2024 Yakhyokhuja Valikhujaev
+                                        https://github.com/yakhyo/uniface
+  The limit of 8 blocks per blurred face. No code was taken.
 Depth Anything V2 Small (Apache-2.0), Lihe Yang et al.
                                         https://github.com/DepthAnything/Depth-Anything-V2
   "Depth map". The int8 ONNX version published by onnx-community

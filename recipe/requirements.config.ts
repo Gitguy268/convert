@@ -153,6 +153,12 @@ export default [
     hash: ["sha256", "75da6c8d2f8096ec743d071951be73b4a8bc7b3e51d9a6625d63644f90ffeedb"],
   },
   {
+    // YuNet (MIT), 0.2 MB
+    name: "yunet",
+    url: "https://huggingface.co/opencv/face_detection_yunet/resolve/3cc26e7f1014a5ee5d74a42acee58bafc9d0a310/face_detection_yunet_2023mar.onnx",
+    hash: ["sha256", "8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4"],
+  },
+  {
     // Depth Anything V2 Small (Apache-2.0), as ONNX with int8 weights
     name: "depth-anything-v2-small",
     url: "https://huggingface.co/onnx-community/depth-anything-v2-small/resolve/4472b7362082ad9968fee890ca0f1e5aca36b93d/onnx/model_int8.onnx",

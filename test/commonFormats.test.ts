@@ -1,4 +1,4 @@
-/* oxlint-disable typescript/no-misused-spread, typescript/no-unsafe-type-assertion -- test doubles and DOM lookups */
+/* oxlint-disable unicorn/consistent-function-scoping, typescript/no-misused-spread, typescript/no-unsafe-type-assertion -- test doubles, DOM lookups and helpers that run in the page */
 import { afterAll, expect, test } from "bun:test";
 import puppeteer from "puppeteer";
 import { preview } from "vite";
@@ -843,6 +843,80 @@ test(
     expect(output!.handlers.at(-1)).toBe("removeBg");
     expect(output!.cornerAlpha).toBeLessThan(40);
     expect(output!.centreAlpha).toBeGreaterThan(215);
+  },
+  { timeout: 120000 },
+);
+
+test(
+  "jpeg → faces blurred changes the face and nothing else, and fails without a face",
+  async () => {
+    const noface = { mime: "image/png", format: "noface" };
+    const result = await page.evaluate(
+      async (from, png, to) => {
+        const pixels = async (bytes: Uint8Array<ArrayBuffer>) => {
+          const image = await createImageBitmap(new Blob([bytes]));
+          const ctx = new OffscreenCanvas(256, 256).getContext("2d")!;
+          ctx.drawImage(image, 0, 0);
+          return ctx.getImageData(0, 0, 256, 256).data;
+        };
+        /** Largest step between neighbours in the middle of the face. */
+        const detail = (data: Uint8ClampedArray) => {
+          let most = 0;
+          for (let y = 85; y < 150; y++) {
+            for (let p = (y * 256 + 110) * 4; p < (y * 256 + 145) * 4; p += 4) {
+              most = Math.max(most, Math.abs(data[p] - data[p + 4]));
+            }
+          }
+          return most;
+        };
+        // NASA portrait of Eileen Collins, public domain
+        const read = (name: string) => fetch("/test/" + name).then((r) => r.bytes());
+        const bytes = await read("astronaut.jpg");
+        const before = await pixels(bytes);
+        const output = await window.tryConvertByTraversing(
+          [{ name: "astronaut.jpg", bytes }],
+          from,
+          to,
+        );
+        const after = await pixels(output!.files[0].bytes);
+        const route = async (name: string, bytes: Uint8Array<ArrayBuffer>) => {
+          const result = await window
+            .tryConvertByTraversing([{ name, bytes }], png, to)
+            .catch(() => null); // no route left
+          return result && result.path.map((c) => c.handler.name).join(" > ");
+        };
+        const colors = await read("colors_50x50.png");
+        const broken = colors.slice(0, 60);
+        return {
+          handler: output!.path.at(-1)!.handler.name,
+          name: output!.files[0].name,
+          before: detail(before),
+          after: detail(after),
+          // the lower rows hold no face; JPEG decoders may differ by a step or two
+          elsewhere: after
+            .slice(200 * 1024)
+            .every((v, i) => Math.abs(v - before[200 * 1024 + i]) < 4),
+          opaque: after.every((v, i) => i % 4 !== 3 || v > 252),
+          faceless: await route("colors_50x50.png", colors),
+          // the tool fails on this one: the original must not come back under its name
+          broken: await route("broken.png", broken),
+        };
+      },
+      { format: Formats.JPEG, handler: dummyHandler } as never,
+      { format: Formats.PNG, handler: dummyHandler } as never,
+      { format: noface, handler: dummyHandler } as never,
+    );
+
+    expect(result).toMatchObject({
+      handler: "blurFaces",
+      name: "astronaut-noface.png",
+      elsewhere: true,
+      opaque: true,
+      faceless: null,
+      broken: null,
+    });
+    expect(result.before).toBeGreaterThan(40);
+    expect(result.after).toBeLessThan(15);
   },
   { timeout: 120000 },
 );

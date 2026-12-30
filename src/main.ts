@@ -178,10 +178,19 @@ async function markDeadEnd(path: ConvertPathNode[]) {
 /** How many times a single conversion may go through SpecialFormats.ANY. */
 const MAX_ANY_DEPTH = 4;
 
-/** Identifiers of the known formats a file most likely is. */
-const detectFormatIds = (file: FileData) => [
-  ...new Set(detectFormats(file, ConversionOptions.keys()).map(formatIdentifier)),
-];
+/**
+ * Identifiers of the known formats a file most likely is. What only a tool writes, such as a
+ * redacted PDF, looks like any other PDF, so it is reported as the plain format. Otherwise an
+ * unpacked original could pass for the tool's output when the tool itself failed.
+ */
+function detectFormatIds(file: FileData) {
+  const found = detectFormats(file, ConversionOptions.keys());
+  const readable = found.filter((format) => format.from);
+  const ids = new Set(readable.map(formatIdentifier));
+  const mimes = new Set(readable.map((format) => format.mime));
+  for (const format of found) if (!mimes.has(format.mime)) ids.add(formatIdentifier(format));
+  return [...ids];
+}
 
 async function attemptConvertPath(
   originalFiles: FileData[],

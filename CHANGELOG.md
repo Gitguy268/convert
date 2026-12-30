@@ -14,6 +14,11 @@ All notable changes to this project are recorded here. The format follows
 - `src/localModels/transcribe.ts`, `src/handlers/upscaleOnnx.ts` and `scripts/export-upscalers.py` are also available under the MIT licence, as their headers say.
 - Tests: `test/handlers/modelTools.test.ts`, `test/handlers/upscaleOnnx.test.ts`, `test/batch.test.ts` and, with `MODEL_E2E=1`, `test/localModels.browser.test.ts`.
 
+### Blur faces (2026-12-29)
+
+- A new output, "PNG with faces blurred": YuNet finds the faces in the browser, and each is reduced to at most 8 blocks across, so face recognition no longer matches it. The conversion fails when no face is found (`src/handlers/blurFaces.ts`, `yunet` in `recipe/requirements.config.ts`).
+- Fixed: when a tool failed, the original could come back under the tool's name, unpacked from an archive that another route had made. That also concerned "PDF, redacted" (`detectFormatIds` in `src/main.ts`).
+
 ### Files over 2 GB (2026-11-29)
 
 - From 1 GiB on, a file is passed on as a `Blob` instead of being read into memory (`src/common/largeFiles.ts`, `FileData.blob`). Only handlers marked `streams` get one, in a single step (`convertStreaming` in `src/main.ts`).

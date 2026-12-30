@@ -5,6 +5,11 @@ All notable changes to this project are recorded here. The format follows
 
 ## [Unreleased]
 
+### Text to SVG (2026-12-16)
+
+- Added a plain text to editable SVG tool in `src/handlers/unlimitedVectorText.ts`, registered in `src/handlers/index.ts`. Its local vocabulary is in `src/handlers/unlimitedVector/text.json`.
+- Added examples to the README, source credits to NOTICE and tests in `test/handlers/unlimitedVectorText.test.ts`.
+
 ### Subtitled video and more upscalers (2026-12-29)
 
 - **Subtitled video (AI)**: a video with its speech burned in as subtitles, plus the `.srt` (`src/handlers/modelTools.ts`, `src/common/burnIn.ts`, moved out of the subtitle editor).

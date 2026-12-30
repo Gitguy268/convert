@@ -300,3 +300,15 @@ test("a picture of a chair as Gaussian splats and as a mesh to print", async () 
   const { files: glb } = await convert(["abo-chair.png"], png, await format("mesh-3d-glb"));
   expect(text(glb[0].bytes.subarray(0, 4))).toBe("glTF");
 }, 120_000);
+
+test("text to SVG uses the offline LvW-SVG tool", async () => {
+  const { files, path } = await convert(
+    [{ name: "mark.txt", bytes: 'teal orbit logo "A & B"' }],
+    await format("text", "text/plain"),
+    await format("svg-lvw-text"),
+  );
+  expect(path.at(-1)).toBe("unlimitedVectorText:svg-lvw-text");
+  expect(files[0].name).toBe("mark.svg");
+  expect(text(files[0].bytes)).toContain("A &amp; B");
+  expect(text(files[0].bytes)).toContain("#00857e");
+});

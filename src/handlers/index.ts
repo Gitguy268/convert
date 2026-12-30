@@ -116,6 +116,7 @@ const HANDLERS = {
   upscaleVideo: { import: "upscaleVideoHandler", from: "./upscale.ts" },
   ocr: {},
   removeBg: {},
+  blurFaces: {},
   contactSheet: { import: "contactSheetHandler", from: "./videoTools.ts" },
   audioVideo: { import: "audioVideoHandler", from: "./videoTools.ts" },
   audioCheck: {},

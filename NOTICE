@@ -107,6 +107,24 @@ this repository or its build):
     LoRA (Apache-2.0; trained on CORD v2, CC BY 4.0, NAVER CLOVA)
                                           Lucasgitguy-co/Xiaomi-OCR-0-CORD-LoRA-GGUF
   Qwen3-ASR 0.6B (Apache-2.0), GGUF by ggml-org   ggml-org/Qwen3-ASR-0.6B-GGUF
+  Cohere Transcribe 2 Nano (Apache-2.0), Cohere Labs, as ONNX by
+    onnx-community    onnx-community/cohere-transcribe-2.0-nano-ONNX
+  PLaMo 3 Translate 0.8B, Preferred Networks    pfnet/plamo-3-translate-0.8b-GGUF
+    Built with PLaMo. Under the PLaMo Community License, which is not an open
+    source licence: free for personal and other non-commercial use, with
+    conditions for commercial use. The download dialog links to it and asks
+    for acceptance.
+  Upscalers, exported to ONNX with scripts/export-upscalers.py
+                                          Lucasgitguy-co/upscalers-ONNX
+    Real-ESRGAN General v3 and Anime Video v3 (BSD-3-Clause, Copyright (c)
+      2021 Xintao Wang; the project states no separate licence for the
+      weights)                            https://github.com/xinntao/Real-ESRGAN
+    4xNomosWebPhoto RealPLKSR (CC BY 4.0), Philip Hofmann
+                                          https://huggingface.co/Phips/4xNomosWebPhoto_RealPLKSR
+    2x Text2HD v.1 RealPLKSR (CC BY-SA 4.0), asterixcool
+                                          https://github.com/starinspace/StarinspaceUpscale
+    The choice of these four comes from RePixel (MIT or Apache-2.0),
+    https://github.com/juansebsol/re-pixel. No code was taken from it.
   Unlimited-Vector (MIT): Baidu Unlimited-SVG (MIT, (c) 2026 Baidu) with a
     chart head; encoder and decoder as ONNX by languel (MIT,
     languel/Unlimited-SVG-WebGPU)         Lucasgitguy-co/Unlimited-Vector-ONNX
@@ -148,6 +166,9 @@ LiquidGlass UI (MIT), Copyright (c) 2026 Hollan Yuan
   The glass material of the action bar and the dialogs. Fetched at build time,
   see recipe/requirements.config.ts.
 
+transformers.js (Apache-2.0), Hugging Face
+                                        https://github.com/huggingface/transformers.js
+  Running Cohere Transcribe 2 Nano on ONNX Runtime Web.
 WebSR (MIT), Copyright (c) 2023 Sam Bhattacharyya
                                         https://github.com/sb2702/websr
 Anime4K (MIT), Copyright (c) 2019 bloc97
@@ -184,6 +205,13 @@ silk-screen-halftone (MIT), Copyright (c) 2026 ToolKnit
                                         https://github.com/ZihangDong/silk-screen-halftone
   "Halftone print". src/handlers/halftone/engine.ts is ported from it, with
   its licence text at the top and the changes listed there.
+YuNet face detection model (MIT), Copyright (c) 2020 Shiqi Yu
+                                        https://huggingface.co/opencv/face_detection_yunet
+  Finding faces for "PNG with faces blurred". It is fetched at build time, see
+  recipe/requirements.config.ts.
+UniFace (MIT), Copyright (c) 2024 Yakhyokhuja Valikhujaev
+                                        https://github.com/yakhyo/uniface
+  The limit of 8 blocks per blurred face. No code was taken.
 Depth Anything V2 Small (Apache-2.0), Lihe Yang et al.
                                         https://github.com/DepthAnything/Depth-Anything-V2
   "Depth map". The int8 ONNX version published by onnx-community

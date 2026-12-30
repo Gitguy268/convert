@@ -3,12 +3,15 @@ import {
   cleanTranscript,
   encodeWav,
   extractMermaid,
+  modelsFor,
   parseCues,
   parseReceipt,
   receiptsCsv,
   speechSegments,
+  speechWindows,
   toSrt,
   toVtt,
+  wordsToCues,
   wrapCue,
 } from "../../src/handlers/modelTools.ts";
 
@@ -111,4 +114,75 @@ test("encodeWav writes 16-bit mono PCM", () => {
   expect([view.getInt16(44, true), view.getInt16(46, true), view.getInt16(48, true)]).toEqual([
     0, 32767, -32767,
   ]);
+});
+
+/** Words of 0.3 seconds each, 0.1 apart, from `start`. */
+const timed = (text: string[], start = 0) =>
+  text.map((word, i) => ({ text: word, start: start + i * 0.4, end: start + i * 0.4 + 0.3 }));
+
+test("wordsToCues ends a subtitle with its sentence and at a pause", () => {
+  const cues = wordsToCues([
+    ...timed(["Yes.", "This", "is", "one."]),
+    ...timed(["And", "this"], 1.7),
+    ...timed(["comes", "later."], 5),
+  ]);
+  // "Yes." alone would flash by, so it stays with the sentence after it
+  expect(cues.map((c) => c.text)).toEqual(["Yes. This is one.", "And this", "comes later."]);
+  expect(cues[0].start).toBe(0);
+  expect(cues[0].end).toBeCloseTo(1.5);
+  // too short to read: held for a second
+  expect(cues[1].end).toBeCloseTo(2.7);
+  expect(wordsToCues([])).toEqual([]);
+});
+
+test("wordsToCues cuts a long sentence after a comma, and loses no word", () => {
+  const words =
+    "one two three four five six seven, eight nine ten eleven twelve thirteen fourteen fifteen"
+      .split(" ")
+      .concat(Array.from({ length: 20 }, (_, i) => `word${i}`));
+  const cues = wordsToCues(timed(words));
+  expect(cues.every((c) => c.text.length <= 84 && c.end - c.start <= 6)).toBe(true);
+  expect(cues[0].text).toBe("one two three four five six seven,");
+  expect(cues.map((c) => c.text).join(" ")).toBe(words.join(" "));
+  for (let i = 1; i < cues.length; i++)
+    expect(cues[i].start).toBeGreaterThanOrEqual(cues[i - 1].end);
+});
+
+test("Japanese is joined without spaces and wrapped at a word", () => {
+  const cues = wordsToCues(
+    timed(["国", "が", "あなた", "に", "何", "を", "する", "か。", "次", "です。"]),
+  );
+  expect(cues.map((c) => c.text)).toEqual(["国があなたに何をするか。", "次です。"]);
+  const long =
+    "あなたの国があなたのために何をしてくれるかではなく、あなたが国のために何ができるかを問うてほしい。";
+  const wrapped = wrapCue(long);
+  expect(wrapped.split("\n")).toHaveLength(2);
+  expect(wrapped.replace("\n", "")).toBe(long);
+  // the subtitle editor saves text that is wrapped already
+  expect(wrapCue(wrapped)).toBe(wrapped);
+});
+
+test("speechWindows joins neighbours up to 30 seconds", () => {
+  expect(
+    speechWindows([
+      [0, 10],
+      [11, 29],
+      [29.5, 40],
+      [100, 131],
+    ]),
+  ).toEqual([
+    [0, 29],
+    [29.5, 40],
+    [100, 131],
+  ]);
+});
+
+test("modelsFor names the models that the settings call for", () => {
+  expect(modelsFor("video-subtitled")).toEqual(["cohere"]);
+  expect(modelsFor("transcript-srt", { translateTo: "Dutch" })).toEqual(["cohere", "plamo"]);
+  expect(modelsFor("transcript-vtt", { speechModel: "Qwen3-ASR (other languages)" })).toEqual([
+    "speech",
+  ]);
+  expect(modelsFor("upscaled-general", { translateTo: "Dutch" })).toEqual(["upscaleGeneral"]);
+  expect(modelsFor("png")).toEqual([]);
 });

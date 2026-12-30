@@ -12,6 +12,8 @@ export type ModelFile = (typeof registry.models)[ModelId]["files"][number];
 export interface ModelInfo {
   label: string;
   licence: string;
+  /** What the reader accepts with the download, for a model whose licence asks for that. */
+  terms?: { text: string; url: string };
   files: ModelFile[];
 }
 
@@ -180,7 +182,7 @@ export async function useOwnFiles(id: ModelId, files: File[], onProgress: (p: Pr
   const missing = MODELS[id].files.filter((f) => f.role !== "lora" && !roles.has(f.role));
   if (missing.length) {
     throw new Error(
-      `Pick both files: the model and its projector (mmproj). Missing: ${missing.map((f) => f.role).join(", ")}.`,
+      `Pick every file of the model. Missing: ${missing.map((f) => (f.role === "mmproj" ? "its projector (mmproj)" : f.role)).join(", ")}.`,
     );
   }
   const dir = await folder(id, true);
@@ -206,7 +208,7 @@ export async function modelFiles(id: ModelId): Promise<{ files: File[]; lora: bo
   const dir = await folder(id);
   const files: File[] = [];
   let lora = false;
-  for (const role of ["model", "mmproj", "lora"]) {
+  for (const { role } of MODELS[id].files) {
     try {
       const file = await (await dir.getFileHandle(`${role}.gguf`)).getFile();
       files.push(new File([file], role === "lora" ? "adapter.lora.gguf" : `${role}.gguf`));

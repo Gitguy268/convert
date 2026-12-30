@@ -100,7 +100,7 @@ function EnumField({ id, name, spec, value }: FieldProps & { spec: { type: "enum
         value={typeof value === "string" && spec.values.includes(value) ? value : ""}
         onChange={(ev) => setSetting(name, ev.currentTarget.value || undefined)}
       >
-        <option value="">Auto</option>
+        <option value="">{spec.unset ?? "Auto"}</option>
         {spec.values.map((v) => (
           <option key={v} value={v}>
             {v}

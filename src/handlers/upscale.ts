@@ -4,6 +4,7 @@ import Formats, { Category } from "src/Formats.ts";
 import type { ConvertContext } from "src/ui/ProgressStore.ts";
 import { canvasToBlob, createCanvas } from "src/common/canvas.ts";
 import { changeExt } from "src/common/index.ts";
+import type { ModelId } from "src/localModels/store.ts";
 import WebSR from "@websr/websr";
 // two sets of weights for the same networks: "rl" was trained on filmed footage, "an" on animation
 import photoLargeUrl from "@websr/websr/weights/anime4k/cnn-2x-l-rl.json?url";
@@ -14,8 +15,8 @@ import drawingMediumUrl from "@websr/websr/weights/anime4k/cnn-2x-m-an.json?url"
 // Their own formats, so that picking one is a request to upscale rather than a plain PNG or MP4.
 // The kind of picture comes first in the name: the format list cuts long names short, and the
 // extension next to it already says PNG or MP4.
-const image = (kind: string, format: string) =>
-  new FormatDefinition(`${kind}, upscaled 2×`, format, "png", "image/png", Category.IMAGE);
+const image = (kind: string, format: string, scale = 2) =>
+  new FormatDefinition(`${kind}, upscaled ${scale}×`, format, "png", "image/png", Category.IMAGE);
 const video = (kind: string, format: string) =>
   new FormatDefinition(`${kind}, upscaled 2×`, format, "mp4", "video/mp4", Category.VIDEO);
 
@@ -57,7 +58,15 @@ async function createUpscaler(weights: string) {
   return { canvas, upscaler, check };
 }
 
-/** Doubles the size of an image with the Anime4K networks of WebSR. */
+/** RePixel's light models, by the internal name of the output format, like {@link WEIGHTS}. */
+const ONNX_MODELS: Record<string, { id: ModelId; file: string; scale: number }> = {
+  "general-4x": { id: "upscaleGeneral", file: "general-4x.onnx", scale: 4 },
+  "web-photo-4x": { id: "upscaleWebPhoto", file: "web-photo-4x.onnx", scale: 4 },
+  "art-4x": { id: "upscaleArt", file: "art-4x.onnx", scale: 4 },
+  "text-2x": { id: "upscaleText", file: "text-2x.onnx", scale: 2 },
+};
+
+/** Enlarges an image with the Anime4K networks of WebSR, or with one of RePixel's models. */
 class upscaleHandler implements FormatHandler {
   public readonly name = "upscale";
   public supportedFormats = [
@@ -65,6 +74,11 @@ class upscaleHandler implements FormatHandler {
     // the large network: one image is worth the wait that every frame of a video is not
     image("Photo", "upscaled-photo").builder("photo-large").lossless().to(),
     image("Drawing", "upscaled-drawing").builder("drawing-large").lossless().to(),
+    // these download their model first (modelsFor in modelTools.ts)
+    image("Photo", "upscaled-general", 4).builder("general-4x").lossless().to(),
+    image("Web photo", "upscaled-web-photo", 4).builder("web-photo-4x").lossless().to(),
+    image("Art", "upscaled-art", 4).builder("art-4x").lossless().to(),
+    image("Text", "upscaled-text").builder("text-2x").lossless().to(),
   ];
   public ready = false;
 
@@ -78,7 +92,12 @@ class upscaleHandler implements FormatHandler {
     outputFormat: FileFormat,
     ctx?: ConvertContext,
   ): Promise<FileData[]> {
-    const { canvas, upscaler, check } = await createUpscaler(outputFormat.internal);
+    const model = ONNX_MODELS[outputFormat.internal];
+    const { canvas, upscaler, check } = model
+      ? await (
+          await import("./upscaleOnnx.ts")
+        ).createOnnxUpscaler(model.id, model.file, model.scale)
+      : await createUpscaler(outputFormat.internal);
     const full = createCanvas();
     const outputFiles: FileData[] = [];
 
@@ -88,7 +107,10 @@ class upscaleHandler implements FormatHandler {
 
       const source = await createImageBitmap(new Blob([file.bytes]));
       check(source.width, source.height);
-      await upscaler.render(source);
+      await upscaler.render(source, async (done) => {
+        await ctx?.checkpoint();
+        ctx?.progress(`Upscaling ${file.name}...`, (i + done) / inputFiles.length);
+      });
 
       full.canvas.width = canvas.width;
       full.canvas.height = canvas.height;
@@ -100,7 +122,7 @@ class upscaleHandler implements FormatHandler {
       source.close();
 
       outputFiles.push({
-        name: changeExt(file.name, "png", "-2x"),
+        name: changeExt(file.name, "png", `-${model?.scale ?? 2}x`),
         bytes: await canvasToBlob(full, "image/png"),
       });
     }

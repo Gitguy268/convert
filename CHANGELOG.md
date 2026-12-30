@@ -5,6 +5,15 @@ All notable changes to this project are recorded here. The format follows
 
 ## [Unreleased]
 
+### Subtitled video and more upscalers (2026-12-29)
+
+- **Subtitled video (AI)**: a video with its speech burned in as subtitles, plus the `.srt` (`src/handlers/modelTools.ts`, `src/common/burnIn.ts`, moved out of the subtitle editor).
+- **Translate to** for this output and for Subtitles, with PLaMo 3 Translate 0.8B on wllama. The model dialog shows its terms and asks for acceptance.
+- Subtitles use Cohere Transcribe 2 Nano by default, with word timings (`src/localModels/transcribe.ts`). Qwen3-ASR stays as a choice under "Speech model". Dependency: `@huggingface/transformers`.
+- Four upscalers from RePixel's selection: Photo, Web photo and Art at 4×, Text at 2× (`src/handlers/upscaleOnnx.ts`, `scripts/export-upscalers.py`).
+- `src/localModels/transcribe.ts`, `src/handlers/upscaleOnnx.ts` and `scripts/export-upscalers.py` are also available under the MIT licence, as their headers say.
+- Tests: `test/handlers/modelTools.test.ts`, `test/handlers/upscaleOnnx.test.ts`, `test/batch.test.ts` and, with `MODEL_E2E=1`, `test/localModels.browser.test.ts`.
+
 ### Blur faces (2026-12-29)
 
 - A new output, "PNG with faces blurred": YuNet finds the faces in the browser, and each is reduced to at most 8 blocks across, so face recognition no longer matches it. The conversion fails when no face is found (`src/handlers/blurFaces.ts`, `yunet` in `recipe/requirements.config.ts`).

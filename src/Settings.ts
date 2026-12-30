@@ -6,6 +6,10 @@ export const SettingCategories = {
   trim: { label: "Cut", note: "Times are in seconds from the start of the file." },
   video: { label: "Video" },
   audio: { label: "Audio" },
+  subtitles: {
+    label: "Subtitles",
+    note: "Cohere knows Arabic, Chinese, Dutch, English, French, German, Greek, Italian, Japanese, Korean, Polish, Portuguese, Spanish and Vietnamese. Translation is built with PLaMo, which is free for non-commercial use.",
+  },
   pdf: { label: "PDF", note: "Pages are numbers and ranges, such as 2-5,8." },
   look: { label: "Look" },
   secret: {
@@ -20,6 +24,8 @@ export interface OptionDisplay {
   label?: string;
   unit?: string;
   category?: keyof typeof SettingCategories;
+  /** What an enum says when nothing is chosen, instead of "Auto". */
+  unset?: string;
   /** A field other than the plain one for its type (src/ui/components/Conversion/SettingsPanel). */
   widget?: "password" | "signature";
 }
@@ -35,6 +41,20 @@ export type OptionSpec = OptionDisplay &
         pattern?: string;
       }
   );
+
+/** The languages PLaMo 3 Translate knows, and what it calls them. */
+// oxfmt-ignore
+export const TRANSLATION_LANGUAGES: Record<string, string> = {
+  Arabic: "ar", Armenian: "hy", Azerbaijani: "az", Basque: "eu", Belarusian: "be", Bengali: "bn",
+  Bulgarian: "bg", Burmese: "my", Catalan: "ca", Cebuano: "ceb", "Chinese (Simplified)": "zh-hans",
+  "Chinese (Traditional)": "zh-hant", Croatian: "hr", Dutch: "nl", English: "en", Estonian: "et",
+  French: "fr", Georgian: "ka", German: "de", Gujarati: "gu", Hebrew: "he", Hindi: "hi",
+  Hungarian: "hu", Indonesian: "id", Italian: "it", Japanese: "ja", Javanese: "jv", Kazakh: "kk",
+  Khmer: "km", Korean: "ko", Latvian: "lv", Lithuanian: "lt", Malay: "ms", Malayalam: "ml",
+  Marathi: "mr", Nepali: "ne", Persian: "fa", Polish: "pl", Punjabi: "pa", Russian: "ru",
+  Serbian: "sr", Sinhala: "si", Slovak: "sk", Slovenian: "sl", Spanish: "es", Swahili: "sw",
+  Tagalog: "tl", Tamil: "ta", Telugu: "te", Thai: "th", Urdu: "ur", Uzbek: "uz", Vietnamese: "vi",
+};
 
 // oxfmt-ignore
 export const Settings = {
@@ -70,6 +90,9 @@ export const Settings = {
   reverse: { category: "audio", label: "Reverse", type: "boolean" },
   trimSilence: { category: "audio", label: "Cut silence at the ends", type: "boolean" },
   // pdf (mupdf takes passwords in a "key=value,key=value" string, so no commas or equals signs)
+  translateTo: { category: "subtitles", label: "Translate to", type: "enum", unset: "Don't translate", values: Object.keys(TRANSLATION_LANGUAGES) },
+  speechModel: { category: "subtitles", label: "Speech model", type: "enum", unset: "Cohere Transcribe 2 Nano", values: ["Qwen3-ASR (other languages)"] },
+
   pages: { category: "pdf", label: "Pages", type: "string", maxLength: 200, pattern: "\\s*\\d+(\\s*-\\s*\\d+)?(\\s*,\\s*\\d+(\\s*-\\s*\\d+)?)*\\s*" },
   rotate: { category: "pdf", label: "Rotate", unit: "°", type: "enum", values: ["90", "180", "270"] },
   password: { category: "pdf", label: "Password to open it", type: "string", maxLength: 100, pattern: "[^,=]+" },
